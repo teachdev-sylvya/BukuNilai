@@ -34,6 +34,10 @@ const noTugas = () => `<div class="sheet"><h2>Belum ada pembagian tugas</h2><p c
 const nid = (mapel, kelas, sid) => `${S.d.tp}|${S.d.sem}|${mapel}|${kelas}|${sid}`;
 const lid = (mapel, kelas) => `${S.d.tp}|${S.d.sem}|${mapel}|${jenjangOf(kelas)}`;
 function nilaiOf(mapel, kelas, sid) { return (S.d.nilai || []).find(n => n.id === nid(mapel, kelas, sid)) || { id: nid(mapel, kelas, sid), tp: S.d.tp, sem: S.d.sem, mapel, kelas, siswaId: sid, h: Array(10).fill(null), asts: null, asas: null, rapor: null, desk: '', deskManual: '' }; }
+function labRow(mapel, kelas) { const r = (S.d.tpLabel || []).find(l => l.id === lid(mapel, kelas)); return r ? JSON.parse(JSON.stringify(r)) : { id: lid(mapel, kelas), tp: S.d.tp, sem: S.d.sem, mapel, jenjang: String(jenjangOf(kelas)), labels: Array(10).fill(''), judul: [], daftar: [] }; }
+function daftarTP(row) { return uniq((row.daftar || []).concat((row.labels || []).map(l => String(l || '').trim())).filter(Boolean)); }
+/** simpan perubahan judul/TP lalu hitung ulang rapor & deskripsi semua kelas sejenjang */
+function simpanLab(t, ubah, label) { const row = labRow(t.mapel, t.kelas); row.judul = row.judul || []; row.daftar = daftarTP(row); ubah(row); row.daftar = uniq(row.daftar.filter(Boolean)); upsertLocal('tpLabel', [row], { undoLabel: label }); myTugas().filter(x => x.mapel === t.mapel && jenjangOf(x.kelas) === jenjangOf(t.kelas)).forEach(regenDesk); render(); }
 function labelsOf(mapel, kelas) { return ((S.d.tpLabel || []).find(l => l.id === lid(mapel, kelas)) || {}).labels || Array(10).fill(''); }
 /** kelompokkan nilai harian per tujuan pembelajaran: kolom dengan TP sama dirata-rata dulu */
 const tpKey = l => String(l || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/\.$/, '');
@@ -140,7 +144,7 @@ VIEWS.nilai = el => {
   const rows = sis.map(s => ({ s, n: nilaiOf(t.mapel, t.kelas, s.id) }));
   const usedH = Math.max(3, ...rows.map(r => { let m = 0; r.n.h.forEach((v, i) => { if (v != null) m = i + 1; }); return m; }), labels.reduce((m, l, i) => l ? i + 1 : m, 0));
   const tambah = LS.get('hcol_' + k, 0), nCol = Math.min(MAXH, Math.max(usedH + 1, tambah));
-  const tpList = uniq(labels.map(l => String(l || '').trim()).filter(Boolean));
+  const lab = labRow(t.mapel, t.kelas), judul = lab.judul || [], tpList = daftarTP(lab);
   const grupTP = kelompokTP(labels.map((l, i) => String(l || '').trim() ? 1 : null), labels).filter(x => x.cols.length > 1);
   const done = rows.filter(r => lengkap(r.n)).length, under = rows.filter(r => r.n.rapor != null && r.n.rapor < kk).length;
   el.innerHTML = `<div class="sheet"><span class="pill">Buku nilai</span>
@@ -148,23 +152,28 @@ VIEWS.nilai = el => {
    <div class="chips small" style="margin-bottom:10px"><span class="tag">${sis.length} siswa</span><span class="tag ${done === sis.length && sis.length ? 'ok' : 'wait'}">lengkap ${done}/${sis.length}</span><span class="tag ${under ? 'no' : 'ok'}">di bawah KKTP ${kk}: ${under}</span><span class="tag">Rapor = (2 × rata-rata harian + ASTS + ASAS) ÷ 4</span></div>
    ${grupTP.length ? `<div class="note small" style="margin-bottom:10px">TP yang sama dirata-rata dulu sebelum masuk rata-rata harian: ${grupTP.map(g => `<b>${esc(g.l)}</b> (${g.cols.map(i => 'H' + (i + 1)).join(', ')})`).join('; ')}.</div>` : ''}
    ${!sis.length ? '<p class="mut">Belum ada siswa di kelas ini. Wakasek perlu mengimpor daftar siswa.</p>' : `<div class="scroll" style="max-height:72vh"><table class="gb" id="gb"><thead>
-    <tr><th class="nm">Tujuan pembelajaran →</th>${Array.from({ length: nCol }, (_, i) => `<th><input class="lbl" list="tpDl" data-l="${i}" value="${esc(labels[i] || '')}" placeholder="TP ${i + 1}" title="Tujuan pembelajaran untuk nilai harian ${i + 1}. Pilih TP yang sama untuk beberapa kolom agar dirata-rata dulu."></th>`).join('')}<th class="c">${nCol < MAXH ? '<button class="btn sm" id="hAdd" title="Tambah kolom nilai harian" style="min-height:30px;padding:0 10px;white-space:nowrap">+ Kolom</button>' : ''}</th><th colspan="4"></th></tr>
-    <tr><th class="nm">Nama siswa</th>${Array.from({ length: nCol }, (_, i) => `<th class="c">H${i + 1}</th>`).join('')}<th class="c" title="Rata-rata harian (TP sama dirata-rata dulu)">Rata H</th><th class="c">ASTS</th><th class="c">ASAS</th><th class="c">Rapor</th><th>Deskripsi capaian</th></tr></thead>
+    <tr><th class="nm">Judul nilai →</th>${Array.from({ length: nCol }, (_, i) => `<th><input class="lbl jdl" data-j="${i}" value="${esc(judul[i] || '')}" placeholder="H${i + 1}" title="Judul nilai harian ${i + 1}, mis. Tugas 1, UH Bab 2, Praktikum"></th>`).join('')}<th class="c">${nCol < MAXH ? '<button class="btn sm" id="hAdd" title="Tambah kolom nilai harian" style="min-height:30px;padding:0 10px;white-space:nowrap">+ Kolom</button>' : ''}</th><th colspan="4"></th></tr>
+    <tr><th class="nm">Tujuan pembelajaran →<br><button class="btn sm" id="tpKelola" style="min-height:26px;padding:0 8px;font-size:.75rem;margin-top:4px">Kelola daftar TP</button></th>${Array.from({ length: nCol }, (_, i) => { const cur = String(labels[i] || '').trim(); return `<th><select class="lbl tpSel" data-l="${i}" title="${esc(cur || 'Pilih tujuan pembelajaran untuk kolom ini')}"><option value="">— TP —</option>${tpList.map(l => `<option ${l === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')}<option value="__baru">+ TP baru…</option></select></th>`; }).join('')}<th></th><th colspan="4"></th></tr>
+    <tr><th class="nm">Nama siswa</th>${Array.from({ length: nCol }, (_, i) => `<th class="c small">H${i + 1}</th>`).join('')}<th class="c" title="Rata-rata harian (TP sama dirata-rata dulu)">Rata H</th><th class="c">ASTS</th><th class="c">ASAS</th><th class="c">Rapor</th><th>Deskripsi capaian</th></tr></thead>
     <tbody>${rows.map((r, ri) => `<tr data-sid="${esc(r.s.id)}"><td class="nm"><b>${ri + 1}.</b> ${esc(r.s.nama)}<br><span class="small mut">${esc(r.s.nis || '')}</span></td>
      ${Array.from({ length: nCol }, (_, i) => cellIn(r.n.h[i], 'h' + i, ri)).join('')}<td class="c rh small">${fmt(rataHarian(r.n, labels)) || '–'}</td>${cellIn(r.n.asts, 'asts', ri, true)}${cellIn(r.n.asas, 'asas', ri, true)}
      <td class="rp ${r.n.rapor != null && r.n.rapor < kk ? 'lo' : ''}">${r.n.rapor ?? '–'}</td>
-     <td><textarea data-desk="1" placeholder="otomatis">${esc(r.n.desk || '')}</textarea>${r.n.deskManual === '1' ? '<br><button class="btn sm" data-auto="1" style="min-height:26px;padding:0 8px;font-size:.75rem">kembali otomatis</button>' : ''}</td></tr>`).join('')}</tbody></table><datalist id="tpDl">${tpList.map(l => `<option value="${esc(l)}">`).join('')}</datalist></div>
-    <p class="small mut" style="margin:8px 0 0">Tekan Enter untuk pindah ke baris berikutnya. Kolom H bertambah otomatis; klik "+ Kolom" untuk menambah sendiri (sampai H${MAXH}). Beri TP yang sama pada beberapa kolom (mis. tugas & ulangan untuk TP yang sama), maka nilainya dirata-rata dulu per TP. Deskripsi dibuat otomatis dari nilai tertinggi & terendah per tujuan pembelajaran; jika diketik sendiri, tidak akan ditimpa.</p>`}</div>`;
+     <td><textarea data-desk="1" placeholder="otomatis">${esc(r.n.desk || '')}</textarea>${r.n.deskManual === '1' ? '<br><button class="btn sm" data-auto="1" style="min-height:26px;padding:0 8px;font-size:.75rem">kembali otomatis</button>' : ''}</td></tr>`).join('')}</tbody></table></div>
+    <p class="small mut" style="margin:8px 0 0">Tekan Enter untuk pindah ke baris berikutnya. Kolom H bertambah otomatis; klik "+ Kolom" untuk menambah sendiri (sampai H${MAXH}). Judul nilai bebas diisi; TP dipilih dari daftar (klik "Kelola daftar TP" untuk menambah, mengganti nama, atau menghapus TP). Kolom dengan TP sama dirata-rata dulu per TP. Deskripsi dibuat otomatis dari nilai tertinggi & terendah per tujuan pembelajaran; jika diketik sendiri, tidak akan ditimpa.</p>`}</div>`;
   $('#bnSel').onchange = e => { LS.set('bnKey', e.target.value); render(); };
-  $('#hAdd') && ($('#hAdd').onclick = () => { LS.set('hcol_' + k, Math.min(MAXH, nCol + 1)); render(); setTimeout(() => { const x = $(`input.lbl[data-l="${nCol}"]`); x && x.focus(); }, 30); });
+  $('#hAdd') && ($('#hAdd').onclick = () => { LS.set('hcol_' + k, Math.min(MAXH, nCol + 1)); render(); setTimeout(() => { const x = $(`input.jdl[data-j="${nCol}"]`); x && x.focus(); }, 30); });
   $('#bnAuto').onclick = () => isiOtomatis(t, nCol);
+  $('#tpKelola') && ($('#tpKelola').onclick = () => kelolaTP(t));
   $('#bnX').onclick = () => exportBN([t]); $('#bnXa').onclick = () => exportBN(myTugas());
   $('#bnU').onchange = e => { importBN([...e.target.files]); e.target.value = ''; };
   const gb = $('#gb'); if (!gb) return;
   gb.addEventListener('keydown', e => { const inp = e.target.closest('input.v'); if (!inp) return; if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const ri = +inp.dataset.r + (e.key === 'ArrowUp' ? -1 : 1); const nx = gb.querySelector(`input.v[data-f="${inp.dataset.f}"][data-r="${ri}"]`); if (nx) { nx.focus(); nx.select(); } } });
   gb.addEventListener('change', e => {
     const tgt = e.target, tr = tgt.closest('tr');
-    if (tgt.classList.contains('lbl')) { const L = labelsOf(t.mapel, t.kelas).slice(); L[+tgt.dataset.l] = tgt.value.trim(); upsertLocal('tpLabel', [{ id: lid(t.mapel, t.kelas), tp: S.d.tp, sem: S.d.sem, mapel: t.mapel, jenjang: String(jenjangOf(t.kelas)), labels: L }], { undoLabel: 'ubah tujuan pembelajaran' }); myTugas().filter(x => x.mapel === t.mapel && jenjangOf(x.kelas) === jenjangOf(t.kelas)).forEach(regenDesk); render(); return; }
+    if (tgt.classList.contains('jdl')) { const i = +tgt.dataset.j, v = tgt.value.trim(); simpanLab(t, r => { while (r.judul.length <= i) r.judul.push(''); r.judul[i] = v; }, 'ubah judul nilai'); return; }
+    if (tgt.classList.contains('tpSel')) { const i = +tgt.dataset.l;
+      const pasang = v => simpanLab(t, r => { while (r.labels.length <= i) r.labels.push(''); r.labels[i] = v; if (v && !r.daftar.includes(v)) r.daftar.push(v); }, 'pilih TP');
+      if (tgt.value === '__baru') { tgt.value = String(labels[i] || ''); tpBaru(nama => pasang(nama)); } else pasang(tgt.value); return; }
     if (!tr || !tr.dataset.sid) return;
     const n = JSON.parse(JSON.stringify(nilaiOf(t.mapel, t.kelas, tr.dataset.sid)));
     if (tgt.dataset.desk) { n.desk = tgt.value.trim(); n.deskManual = n.desk ? '1' : ''; if (!n.desk) n.desk = buatDesk(n, labelsOf(t.mapel, t.kelas), kk); upsertLocal('nilai', [n], { undoLabel: 'ubah deskripsi' }); render(); return; }
@@ -182,9 +191,33 @@ VIEWS.nilai = el => {
   });
   gb.addEventListener('click', e => { const b = e.target.closest('[data-auto]'); if (!b) return; const n = JSON.parse(JSON.stringify(nilaiOf(t.mapel, t.kelas, b.closest('tr').dataset.sid))); n.deskManual = ''; n.desk = buatDesk(n, labelsOf(t.mapel, t.kelas), kk); upsertLocal('nilai', [n], { undoLabel: 'deskripsi otomatis' }); render(); });
 };
+/* ===== Daftar TP ===== */
+function tpBaru(cb) {
+  dialog(`<h2>Tujuan pembelajaran baru</h2><label class="f">Nama TP<input id="tpN" placeholder="mis. Menjelaskan sistem reproduksi manusia"></label><div class="btns" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="tpNo">Batal</button><button class="btn pri" id="tpOk">Tambah</button></div>`, close => {
+    setTimeout(() => $('#tpN').focus(), 20); const ok = () => { const v = $('#tpN').value.trim().replace(/\s+/g, ' '); if (!v) { $('#tpN').focus(); return; } close(); cb(v); };
+    $('#tpNo').onclick = close; $('#tpOk').onclick = ok; $('#tpN').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+  });
+}
+function kelolaTP(t) {
+  const draw = () => {
+    const row = labRow(t.mapel, t.kelas), list = daftarTP(row), pakai = l => (row.labels || []).filter(x => String(x || '').trim() === l).length;
+    dialog(`<h2>Daftar tujuan pembelajaran</h2><p class="small mut" style="margin-top:-4px">${esc(t.mapel)} kelas ${esc(String(jenjangOf(t.kelas)))} · berlaku untuk semua kelas ${esc(String(jenjangOf(t.kelas)))} yang Anda ajar. Mengganti nama TP otomatis mengganti di semua kolom yang memakainya.</p>
+     ${list.length ? `<div class="scroll"><table><tbody id="tpT">${list.map((l, i) => `<tr><td style="width:28px">${i + 1}.</td><td><input data-i="${i}" value="${esc(l)}" style="width:100%"></td><td class="small mut" style="white-space:nowrap">${pakai(l) ? pakai(l) + ' kolom' : 'belum dipakai'}</td><td><button class="btn sm dan" data-del="${i}">Hapus</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">Belum ada TP.</p>'}
+     <div class="row" style="margin-top:12px"><input id="tpAdd" placeholder="Tambah TP baru…" style="flex:1"><button class="btn" id="tpAddB">Tambah</button></div>
+     <div class="btns" style="justify-content:flex-end;margin-top:14px"><button class="btn pri" id="tpDone">Selesai</button></div>`, close => {
+      const add = () => { const v = $('#tpAdd').value.trim().replace(/\s+/g, ' '); if (!v) return; if (list.includes(v)) { toast('TP itu sudah ada.'); return; } simpanLab(t, r => { r.daftar.push(v); }, 'tambah TP'); draw(); setTimeout(() => $('#tpAdd')?.focus(), 20); };
+      $('#tpAddB').onclick = add; $('#tpAdd').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
+      $('#tpT')?.addEventListener('change', e => { const inp = e.target.closest('input[data-i]'); if (!inp) return; const lama = list[+inp.dataset.i], baru = inp.value.trim().replace(/\s+/g, ' '); if (!baru || baru === lama) { inp.value = lama; return; } simpanLab(t, r => { r.daftar = r.daftar.map(x => x === lama ? baru : x); r.labels = r.labels.map(x => String(x || '').trim() === lama ? baru : x); }, 'ganti nama TP'); draw(); });
+      $('#tpT')?.addEventListener('click', async e => { const b = e.target.closest('[data-del]'); if (!b) return; const l = list[+b.dataset.del], n = pakai(l); const go = () => simpanLab(t, r => { r.daftar = r.daftar.filter(x => x !== l); r.labels = r.labels.map(x => String(x || '').trim() === l ? '' : x); }, 'hapus TP');
+        if (n) { close(); if (await ask('Hapus TP ini?', `"${l}" dipakai di ${n} kolom. Kolom tersebut akan menjadi tanpa TP. Bisa dibatalkan dengan Urungkan.`, 'Hapus')) go(); kelolaTP(t); } else { go(); draw(); } });
+      $('#tpDone').onclick = close;
+    });
+  };
+  draw();
+}
 /* ===== Isi otomatis: nilai kosong / di bawah KKTP ===== */
 function isiOtomatis(t, nCol) {
-  const kk = kktpOf(t.kelas), L = labelsOf(t.mapel, t.kelas);
+  const kk = kktpOf(t.kelas), L = labelsOf(t.mapel, t.kelas), J = labRow(t.mapel, t.kelas).judul || [];
   const st = Object.assign({ pakai: 'kktp', lain: '', cols: ['asts', 'asas'], mode: 'kosong', cak: 'kelas' }, LS.get('autoCfg', {}));
   st.cols = st.cols.filter(c => !/^h\d+$/.test(c) || +c.slice(1) < nCol);
   const sama = myTugas().filter(x => x.mapel === t.mapel);
@@ -204,7 +237,7 @@ function isiOtomatis(t, nCol) {
     dialog(`<h2>Isi nilai otomatis</h2><p class="small mut" style="margin-top:-4px">${esc(st.cak === 'semua' ? 'Semua kelas ' + t.mapel + ' yang Anda ajar' : t.kelas + ' · ' + t.mapel)}. Nilai yang sudah ada tidak pernah diturunkan. Bisa dibatalkan dengan Urungkan.</p>
      <h3 style="margin:12px 0 6px">Nilai pengisi</h3><div class="chips" id="aV"><button type="button" class="chip ${st.pakai === 'kktp' ? 'on' : ''}" data-v="kktp">KKTP (${kk})</button><button type="button" class="chip ${st.pakai === 'lain' ? 'on' : ''}" data-v="lain">Nilai lain</button>${st.pakai === 'lain' ? `<input id="aL" inputmode="decimal" value="${esc(st.lain)}" placeholder="mis. 85" style="width:90px;min-height:36px">` : ''}</div>
      <h3 style="margin:14px 0 6px">Yang diisi</h3><div class="chips" id="aM">${[['kosong', 'Nilai kosong saja'], ['bawah', 'Naikkan yang di bawah KKTP saja'], ['keduanya', 'Kosong + di bawah KKTP']].map(([k2, tx]) => `<button type="button" class="chip ${st.mode === k2 ? 'on' : ''}" data-v="${k2}">${tx}</button>`).join('')}</div>
-     <h3 style="margin:14px 0 6px">Kolom</h3><div class="chips" id="aC"><button type="button" class="chip" data-all="1">Semua harian</button>${Array.from({ length: nCol }, (_, i) => `<button type="button" class="chip ${st.cols.includes('h' + i) ? 'on' : ''}" data-v="h${i}" title="${esc(L[i] || '')}">H${i + 1}${L[i] ? ' · ' + esc(String(L[i]).slice(0, 14)) : ''}</button>`).join('')}<button type="button" class="chip ${st.cols.includes('asts') ? 'on' : ''}" data-v="asts">ASTS</button><button type="button" class="chip ${st.cols.includes('asas') ? 'on' : ''}" data-v="asas">ASAS</button></div>
+     <h3 style="margin:14px 0 6px">Kolom</h3><div class="chips" id="aC"><button type="button" class="chip" data-all="1">Semua harian</button>${Array.from({ length: nCol }, (_, i) => `<button type="button" class="chip ${st.cols.includes('h' + i) ? 'on' : ''}" data-v="h${i}" title="${esc(L[i] ? 'TP: ' + L[i] : '')}">${esc(J[i] || 'H' + (i + 1))}${L[i] ? ' · ' + esc(String(L[i]).slice(0, 14)) : ''}</button>`).join('')}<button type="button" class="chip ${st.cols.includes('asts') ? 'on' : ''}" data-v="asts">ASTS</button><button type="button" class="chip ${st.cols.includes('asas') ? 'on' : ''}" data-v="asas">ASAS</button></div>
      <h3 style="margin:14px 0 6px">Cakupan</h3><div class="chips" id="aK"><button type="button" class="chip ${st.cak === 'kelas' ? 'on' : ''}" data-v="kelas">Kelas ${esc(t.kelas)} saja</button>${sama.length > 1 ? `<button type="button" class="chip ${st.cak === 'semua' ? 'on' : ''}" data-v="semua">Semua kelas ${esc(t.mapel)} saya (${sama.map(x => esc(x.kelas)).join(', ')})</button>` : ''}</div>
      <div class="note small" style="margin-top:14px" id="aP">${!st.cols.length ? 'Pilih minimal satu kolom.' : st.pakai === 'lain' && num(st.lain) == null ? 'Isi angka nilai pengisi.' : `Diisi dengan <b>${esc(String(vTxt))}</b>: ${h.kosong} sel kosong terisi${st.mode !== 'kosong' ? `, ${h.naik} nilai di bawah KKTP dinaikkan` : ''}, pada ${h.ch.length} siswa.`}</div>
      <div class="btns" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="aNo">Batal</button><button class="btn pri" id="aOk" ${h.ch.length ? '' : 'disabled'}>Terapkan</button></div>`, close => {
@@ -226,8 +259,8 @@ function exportBN(tugas) {
   tugas.forEach(t => {
     const sis = siswaOf(t.kelas, t.mapel), L = labelsOf(t.mapel, t.kelas);
     const nH = Math.max(10, ...sis.map(s => { let m = 0; nilaiOf(t.mapel, t.kelas, s.id).h.forEach((v, i) => { if (v != null) m = i + 1; }); return m; }), L.reduce((m, l, i) => String(l || '').trim() ? i + 1 : m, 0));
-    const Hh = Array.from({ length: nH }, (_, i) => 'H' + (i + 1));
-    const aoa = [['Mapel', t.mapel, 'Kelas', t.kelas, 'Tahun', S.d.tp, 'Semester', S.d.sem, 'Guru', t.guru || S.nama], ['Tujuan pembelajaran →', '', '', ...Array.from({ length: nH }, (_, i) => L[i] || ''), '', '', 'TP sama dirata-rata dulu; rapor dihitung ulang aplikasi saat diunggah'], ['No', 'NIS', 'Nama', ...Hh, 'ASTS', 'ASAS', 'Rapor', 'Deskripsi']];
+    const Hh = Array.from({ length: nH }, (_, i) => 'H' + (i + 1)), JJ = labRow(t.mapel, t.kelas).judul || [];
+    const aoa = [['Mapel', t.mapel, 'Kelas', t.kelas, 'Tahun', S.d.tp, 'Semester', S.d.sem, 'Guru', t.guru || S.nama], ['Judul nilai →', '', '', ...Array.from({ length: nH }, (_, i) => JJ[i] || '')], ['Tujuan pembelajaran →', '', '', ...Array.from({ length: nH }, (_, i) => L[i] || ''), '', '', 'TP sama dirata-rata dulu; rapor dihitung ulang aplikasi saat diunggah'], ['No', 'NIS', 'Nama', ...Hh, 'ASTS', 'ASAS', 'Rapor', 'Deskripsi']];
     sis.forEach((s, i) => { const n = nilaiOf(t.mapel, t.kelas, s.id); aoa.push([i + 1, s.nis, s.nama, ...Array.from({ length: nH }, (_, j) => n.h[j] ?? ''), n.asts ?? '', n.asas ?? '', n.rapor ?? '', n.desk || '']); });
     const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 4 }, { wch: 11 }, { wch: 30 }, ...Array(nH + 2).fill({ wch: 6 }), { wch: 7 }, { wch: 60 }];
     let nm = (t.kelas + ' ' + t.mapel).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31); while (used.has(nm)) nm = nm.slice(0, 28) + used.size; used.add(nm);
@@ -248,7 +281,12 @@ async function importBN(files) {
       const hi = a.findIndex(r => (r || []).some(c => normH(c) === 'nama')); if (hi < 0) { skip.push(sn + ' (kolom Nama tidak ada)'); continue; }
       const head = a[hi].map(normH), col = k => head.indexOf(k), iN = col('nis'), iNm = col('nama');
       const lr = a.slice(0, hi).find(r => normH(r && r[0]).startsWith('tujuan pembelajaran'));
-      if (lr) { const L = labelsOf(t.mapel, t.kelas).slice(); for (let i = 0; i < MAXH; i++) { const c = col('h' + (i + 1)); const v = c >= 0 ? lr[c] : null; if (v != null && String(v).trim()) L[i] = String(v).trim(); } labs.push({ id: lid(t.mapel, t.kelas), tp: S.d.tp, sem: S.d.sem, mapel: t.mapel, jenjang: String(jenjangOf(t.kelas)), labels: L }); }
+      const jr = a.slice(0, hi).find(r => normH(r && r[0]).startsWith('judul nilai'));
+      if (lr || jr) { const row = labRow(t.mapel, t.kelas); row.judul = row.judul || []; row.daftar = daftarTP(row);
+        for (let i = 0; i < MAXH; i++) { const c = col('h' + (i + 1)); if (c < 0) continue;
+          const v = lr ? lr[c] : null; if (v != null && String(v).trim()) { while (row.labels.length <= i) row.labels.push(''); row.labels[i] = String(v).trim().replace(/\s+/g, ' '); if (!row.daftar.includes(row.labels[i])) row.daftar.push(row.labels[i]); }
+          const jv = jr ? jr[c] : null; if (jv != null && String(jv).trim()) { while (row.judul.length <= i) row.judul.push(''); row.judul[i] = String(jv).trim(); } }
+        const dup = labs.findIndex(x => x.id === row.id); if (dup >= 0) labs[dup] = row; else labs.push(row); }
       const sis = siswaOf(t.kelas, t.mapel); let n0 = 0;
       a.slice(hi + 1).forEach(r => {
         if (!r) return; const nis = iN >= 0 && r[iN] != null ? String(r[iN]).trim() : '', nm = iNm >= 0 ? normH(r[iNm]) : '';

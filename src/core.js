@@ -48,7 +48,7 @@ function parseRow(t, r) {
   const j = (v, d) => { if (v == null || v === '') return d; if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch (e) { return d; } };
   if (t === 'nilai') { r.h = j(r.h, []); while (r.h.length < 10) r.h.push(null); r.h = r.h.slice(0, MAXH).map(num); r.asts = num(r.asts); r.asas = num(r.asas); r.rapor = num(r.rapor); }
   if (t === 'agenda') r.absen = j(r.absen, {});
-  if (t === 'tpLabel') { r.labels = j(r.labels, []); while (r.labels.length < 10) r.labels.push(''); r.labels = r.labels.slice(0, MAXH).map(x => x == null ? '' : String(x)); }
+  if (t === 'tpLabel') { r.labels = j(r.labels, []); while (r.labels.length < 10) r.labels.push(''); r.labels = r.labels.slice(0, MAXH).map(x => x == null ? '' : String(x)); r.judul = j(r.judul, []).slice(0, MAXH).map(x => x == null ? '' : String(x)); r.daftar = j(r.daftar, []).map(String).filter(Boolean); }
   return r;
 }
 function ingest(data) { ['nilai', 'agenda', 'tpLabel'].forEach(t => (data[t] || []).forEach(r => parseRow(t, r))); return data; }

@@ -12,7 +12,7 @@ const TABLES = {
   tugas:   ['id', 'guruId', 'guru', 'mapel', 'kelas', 'jp', 'hapus'],
   jadwal:  ['id', 'hari', 'jam', 'mulai', 'selesai', 'kelas', 'mapel', 'guruId', 'hapus'],
   nilai:   ['id', 'tp', 'sem', 'mapel', 'kelas', 'siswaId', 'h', 'asts', 'asas', 'rapor', 'desk', 'deskManual', 'hapus'],
-  tpLabel: ['id', 'tp', 'sem', 'mapel', 'jenjang', 'labels'],
+  tpLabel: ['id', 'tp', 'sem', 'mapel', 'jenjang', 'labels', 'judul', 'daftar'],
   agenda:  ['id', 'tanggal', 'guruId', 'guru', 'kelas', 'mapel', 'jam', 'materi', 'kegiatan', 'catatan', 'absen', 'hapus'],
   kasus:   ['id', 'tanggal', 'siswaId', 'nama', 'kelas', 'jenis', 'uraian', 'tindak', 'status', 'guruId', 'guru', 'hapus'],
   kelas:   ['id', 'waliId', 'wali', 'hapus'],
