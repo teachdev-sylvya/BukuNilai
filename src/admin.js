@@ -53,6 +53,14 @@ VIEWS.atur = el => {
     if (k === 'tp' || k === 'sem') { await flush(); try { await doLogin(S.user, S.pin); startApp(); toast(`Buku nilai ${cfg('tp')} ${cfg('sem')} dibuka`); } catch (e) { toast('Gagal memuat ulang: ' + e.message); } }
     else toast('Tersimpan', true);
   });
+  const os = document.createElement('div'); os.className = 'sheet'; os.style.marginTop = '18px';
+  os.innerHTML = `<span class="pill">Sambungan OSIS LIMATA</span><p class="small mut">Catatan pelanggaran atribut dan keterlambatan dari aplikasi OSIS ditampilkan di menu wali kelas (tab <b>Catatan OSIS</b>), hanya untuk kelas masing-masing dan tidak masuk rapor. Masukkan <b>PIN pembina OSIS</b>; PIN disimpan di server Buku Nilai dan tidak pernah terlihat oleh guru.</p>
+   <div class="row"><label class="f">PIN pembina OSIS<input id="osPin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN pembina"></label><button class="btn pri sm" id="osSave">Simpan & uji</button><button class="btn sm" id="osOff">Putuskan</button></div><p class="small" id="osSt">Memeriksa…</p>`;
+  el.appendChild(os);
+  const st = t => { const x = $('#osSt'); if (x) x.innerHTML = t; };
+  api('cekOsis').then(r => st(r.ok ? (r.aktif ? '✓ Tersambung ke aplikasi OSIS.' : 'Belum tersambung.') : (/aksi tidak dikenal/i.test(r.error) ? '⚠ Server Buku Nilai belum diperbarui (Code.gs versi baru belum diterapkan).' : '⚠ ' + esc(r.error)))).catch(e => st('⚠ ' + esc(e.message)));
+  $('#osSave').onclick = async () => { const pin = $('#osPin').value.trim(); if (!pin) { toast('Isi PIN pembina OSIS'); return; } st('Menghubungi aplikasi OSIS…'); try { const r = await api('setOsis', { pin }); if (!r.ok) throw new Error(r.error); $('#osPin').value = ''; OSIS = null; st(`✓ Tersambung. Terbaca ${r.pelanggaran} catatan pelanggaran dan ${r.terlambat} keterlambatan.`); } catch (e) { st('⚠ ' + esc(e.message)); } };
+  $('#osOff').onclick = async () => { if (!await ask('Putuskan sambungan OSIS?', 'Tab Catatan OSIS di menu wali kelas tidak akan menampilkan data. Bisa disambungkan lagi kapan saja.', 'Putuskan')) return; try { const r = await api('setOsis', { hapus: true }); if (!r.ok) throw new Error(r.error); OSIS = null; st('Belum tersambung.'); } catch (e) { st('⚠ ' + esc(e.message)); } };
 };
 
 /* ===== Wakasek: data sekolah ===== */

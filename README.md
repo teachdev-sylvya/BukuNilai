@@ -52,6 +52,17 @@ Server Apps Script **Server Buku Nilai SMPN 5** sudah terpasang dan alamatnya su
 3. Di **Data Sekolah**, impor secara berurutan: guru (PIN dibuat otomatis, dan daftar PIN bisa diunduh atau disalin untuk WhatsApp), siswa, pembagian tugas, jadwal, lalu wali kelas.
 4. Bagikan link aplikasi dan PIN ke masing-masing guru.
 
+## Sambungan ke OSIS LIMATA (Catatan OSIS untuk wali kelas)
+
+Pelanggaran atribut dan keterlambatan yang dicatat di aplikasi **OSIS LIMATA** tampil di menu wali kelas, tab **Catatan OSIS**. Setiap wali kelas hanya melihat kelasnya sendiri. Catatan ini **tidak** tercetak di rapor.
+
+Pemasangan (sekali saja):
+1. Tempel `Code.gs` terbaru di Apps Script, lalu **Terapkan → Kelola penerapan → Edit → Versi baru**.
+2. Di editor Apps Script, pilih fungsi **izinkanOsis** lalu **Jalankan**, dan izinkan akses "menghubungi layanan luar".
+3. Di Buku Nilai, masuk sebagai wakasek → **Pengaturan → Sambungan OSIS LIMATA**, isi **PIN pembina OSIS**, klik **Simpan & uji**.
+
+PIN pembina disimpan di server Buku Nilai (Script Properties) dan tidak pernah dikirim ke aplikasi guru.
+
 ## Catatan
 
 - Jika internet putus, isian disimpan dulu di perangkat dan dikirim otomatis saat sinyal kembali (lihat label "Tersimpan ✓" di kanan atas).

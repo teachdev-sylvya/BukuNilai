@@ -96,6 +96,26 @@ function handle_(p) {
         });
         return out_({ ok: true });
       }
+      case 'osisWali': {
+        // Catatan OSIS (pelanggaran & keterlambatan) untuk kelas yang diwalikan — hanya untuk perhatian wali kelas
+        const kls = admin ? null : waliKelas_(siapa);
+        if (!admin && !Object.keys(kls).length) throw new Error('Anda bukan wali kelas');
+        return out_(Object.assign({ ok: true }, osisUntuk_(kls, p.segar === true || p.segar === '1')));
+      }
+      case 'setOsis': {
+        if (!admin) throw new Error('Hanya wakasek');
+        const props = PropertiesService.getScriptProperties();
+        if (p.hapus) { props.deleteProperty('OSIS_PIN'); CacheService.getScriptCache().remove('osis_v1'); return out_({ ok: true, aktif: false }); }
+        if (p.url) props.setProperty('OSIS_URL', String(p.url).trim());
+        if (p.pin) props.setProperty('OSIS_PIN', String(p.pin).trim());
+        CacheService.getScriptCache().remove('osis_v1');
+        const r = osisUntuk_(null, true);
+        return out_({ ok: true, aktif: true, pelanggaran: r.pelanggaran.length, terlambat: r.terlambat.length });
+      }
+      case 'cekOsis': {
+        if (!admin) throw new Error('Hanya wakasek');
+        return out_({ ok: true, aktif: !!PropertiesService.getScriptProperties().getProperty('OSIS_PIN') });
+      }
       default:
         throw new Error('Aksi tidak dikenal');
     }
@@ -103,6 +123,46 @@ function handle_(p) {
     return out_({ ok: false, error: String(err.message || err) });
   }
 }
+
+/* ===== Sambungan ke aplikasi OSIS LIMATA (hanya dibaca) ===== */
+const OSIS_URL_BAWAAN = 'https://script.google.com/macros/s/AKfycbwC9DQ9QfAHVDMiMZv7c7HF8WzzanePNgu5obQHIlOKp2KNPYEPdzqHcMjNe7opHR3ldw/exec';
+function kelasOsis_(k) {
+  if (k == null) return '';
+  const s = String(k).toUpperCase().replace(/KELAS|KLS/g, '').trim();
+  const m = s.match(/^(IX|VIII|VII|7|8|9)\s*[-./\s]?\s*([A-Z])?(?![A-Z])/);
+  if (!m) return s.replace(/\s+/g, '');
+  return ({ VII: 7, VIII: 8, IX: 9 }[m[1]] || +m[1]) + (m[2] || '');
+}
+function ambilOsis_(segar) {
+  const props = PropertiesService.getScriptProperties();
+  const pin = props.getProperty('OSIS_PIN');
+  if (!pin) throw new Error('Sambungan ke aplikasi OSIS belum diatur wakasek (Pengaturan → Sambungan OSIS).');
+  const cache = CacheService.getScriptCache();
+  if (!segar) { const c = cache.get('osis_v1'); if (c) return JSON.parse(c); }
+  const url = props.getProperty('OSIS_URL') || OSIS_URL_BAWAAN;
+  const res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true, followRedirects: true,
+    payload: JSON.stringify({ action: 'getAll', user: 'Buku Nilai Guru', pin: pin }) });
+  let j; try { j = JSON.parse(res.getContentText()); } catch (e) { throw new Error('Aplikasi OSIS tidak menjawab dengan benar'); }
+  if (!j.ok) throw new Error('Aplikasi OSIS: ' + (j.error || 'gagal'));
+  const d = j.data || {};
+  const hidup = function (r) { return String(r.hapus || '') !== '1'; };
+  const out = {
+    pelanggaran: (d.pelanggaran || []).filter(hidup).map(function (r) { return { tanggal: r.tanggal, nama: r.nama, kelas: kelasOsis_(r.kelas), jenis: r.jenis, ket: r.ket }; }),
+    terlambat: (d.terlambat || []).filter(hidup).map(function (r) { return { tanggal: r.tanggal, jam: r.jam, nama: r.nama, kelas: kelasOsis_(r.kelas), alasan: r.alasan }; }),
+    waktu: new Date().toISOString()
+  };
+  const txt = JSON.stringify(out);
+  if (txt.length < 95000) cache.put('osis_v1', txt, 300);   // simpan 5 menit
+  return out;
+}
+/** kls = objek kelas wali (null = semua kelas, untuk wakasek) */
+function osisUntuk_(kls, segar) {
+  const o = ambilOsis_(segar);
+  const ok = function (r) { return !kls || kls[r.kelas]; };
+  return { pelanggaran: o.pelanggaran.filter(ok), terlambat: o.terlambat.filter(ok), waktu: o.waktu };
+}
+/** Jalankan sekali dari editor setelah kode diperbarui, untuk memberi izin "menghubungi layanan luar". */
+function izinkanOsis() { UrlFetchApp.fetch(OSIS_URL_BAWAAN, { muteHttpExceptions: true }); Logger.log('Izin sambungan OSIS sudah aktif.'); }
 
 function norm_(s) { return String(s || '').trim().toLowerCase().replace(/\s+/g, ' '); }
 function hash_(id, pin) {

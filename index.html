@@ -706,13 +706,14 @@ VIEWS.wali = el => {
   const kl = isAdmin() ? uniq(live('siswa').map(s => s.kelas)).sort(sortKelas) : waliSaya();
   if (!kl.length) { el.innerHTML = `<div class="sheet"><h2>Anda belum ditetapkan sebagai wali kelas</h2><p class="mut">Wakasek menetapkan wali kelas di Data Sekolah → Wali kelas.</p></div>`; return; }
   const tab = LS.get('wlTab', 'leger');
-  el.innerHTML = `<div class="sheet"><span class="pill">Wali kelas</span><div class="chips" id="wlT" style="margin-bottom:14px">${[['leger', 'Leger nilai'], ['isian', 'Kehadiran, ekskul & catatan'], ['cetak', 'Cetak rapor']].map(([k, t]) => `<button class="chip ${tab === k ? 'on' : ''}" data-t="${k}">${t}</button>`).join('')}</div><div id="wlB"></div></div>`;
+  el.innerHTML = `<div class="sheet"><span class="pill">Wali kelas</span><div class="chips" id="wlT" style="margin-bottom:14px">${[['leger', 'Leger nilai'], ['isian', 'Kehadiran, ekskul & catatan'], ['osis', 'Catatan OSIS'], ['cetak', 'Cetak rapor']].map(([k, t]) => `<button class="chip ${tab === k ? 'on' : ''}" data-t="${k}">${t}</button>`).join('')}</div><div id="wlB"></div></div>`;
   $('#wlT').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { LS.set('wlTab', b.dataset.t); render(); } };
   const box = $('#wlB');
   if (tab === 'leger') { renderLeger(box, kl, 'wlK'); box.querySelector('.sheet')?.classList.remove('sheet'); return; }
   let k = LS.get('wlK', ''); if (!kl.includes(k)) k = kl[0];
   const sis = live('siswa').filter(s => s.kelas === k).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
   const kSel = `<label class="f">Kelas<select id="wlK">${kl.map(x => `<option ${x === k ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`;
+  if (tab === 'osis') { renderOsis(box, k, kSel); return; }
   if (tab === 'isian') {
     box.innerHTML = `<div class="row" style="margin-bottom:10px">${kSel}<button class="btn sm" id="wlAg">Isi ketidakhadiran dari agenda guru</button></div>
      <p class="small mut">Tersimpan otomatis. Ekstrakurikuler ditulis seperti: <i>Pramuka: Baik; Futsal: Sangat baik</i>.</p>
@@ -767,6 +768,56 @@ function dWali(el) {
   el.querySelectorAll('[data-k]').forEach(s => s.onchange = () => { const m = Object.assign({}, map, { [s.dataset.k]: s.value }); simpan(m, 'ubah wali ' + s.dataset.k); });
   $('#wTpl').onclick = () => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Kelas', 'Wali Kelas'], ...kl.map(k => [k, userName(map[k])])]), 'Data'); saveFile('Format wali kelas.xlsx', new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })])); };
   $('#wU').onchange = async e => { const rows = await readRows([...e.target.files]); e.target.value = ''; const m = Object.assign({}, map), miss = []; rows.forEach(o => { const k = normKelas(pickCol(o, /^kelas|rombel/)), g = pickCol(o, /wali|guru|^nama/); if (!k || !g) return; const u = findGuru(g); if (u) m[k] = u.id; else miss.push(g); }); if (await ask('Simpan wali kelas?', miss.length ? `${miss.length} nama tidak ditemukan di daftar guru: ${miss.slice(0, 5).join(', ')}` : 'Semua nama cocok.', 'Simpan')) simpan(m, 'impor wali kelas'); };
+}
+
+/* ===== Catatan OSIS: pelanggaran & keterlambatan dari aplikasi OSIS LIMATA =====
+   Hanya untuk perhatian wali kelas; TIDAK masuk ke rapor. */
+let OSIS = null, OSIS_ERR = '';
+async function muatOsis(segar) {
+  try { const r = await api('osisWali', segar ? { segar: true } : {}); if (!r.ok) throw new Error(r.error); OSIS = r; OSIS_ERR = ''; }
+  catch (e) { OSIS_ERR = /aksi tidak dikenal/i.test(e.message) ? 'Fitur Catatan OSIS belum aktif: server Buku Nilai perlu diperbarui oleh wakasek.' : e.message; }
+}
+function periodeOsis(p) {
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const iso = d => d.toISOString().slice(0, 10);
+  if (p === 'pekan') { const d = new Date(now); d.setDate(d.getDate() - 7); return iso(d); }
+  if (p === 'bulan') return iso(new Date(y, m, 1));
+  if (p === 'semester') return m >= 6 ? `${y}-07-01` : `${y}-01-01`;
+  return '';
+}
+const tglOsis = t => { const m = String(t || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${+m[3]}/${+m[2]}/${m[1].slice(2)}` : esc(t || ''); };
+const normNm = s => String(s || '').toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim();
+async function renderOsis(box, k, kSel) {
+  const per = LS.get('osP', 'semester');
+  const head = `<div class="row" style="margin-bottom:10px">${kSel}<label class="f">Periode<select id="osP">${[['pekan', '7 hari terakhir'], ['bulan', 'Bulan ini'], ['semester', 'Semester ini'], ['semua', 'Semua']].map(([v, t]) => `<option value="${v}" ${per === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label><button class="btn sm" id="osR">↻ Perbarui</button></div>
+   <p class="small mut" style="margin-top:0">Dicatat oleh pengurus & pembina OSIS di aplikasi OSIS LIMATA. <b>Hanya untuk perhatian wali kelas — tidak tercetak di rapor.</b></p>`;
+  const bind = () => {
+    $('#wlK').onchange = e => { LS.set('wlK', e.target.value); render(); };
+    $('#osP').onchange = e => { LS.set('osP', e.target.value); render(); };
+    $('#osR').onclick = async () => { $('#osR').disabled = true; $('#osR').textContent = 'Memuat…'; await muatOsis(true); render(); };
+  };
+  if (!OSIS && !OSIS_ERR) { box.innerHTML = head + '<p class="mut">Memuat catatan OSIS…</p>'; bind(); await muatOsis(false); if (cur === 'wali') render(); return; }
+  if (OSIS_ERR) { box.innerHTML = head + `<div class="card c-peach" style="color:var(--ink)">⚠ ${esc(OSIS_ERR)}</div>`; bind(); return; }
+  const dari = periodeOsis(per), inP = r => !dari || String(r.tanggal || '') >= dari;
+  const pl = OSIS.pelanggaran.filter(r => r.kelas === k && inP(r)), tl = OSIS.terlambat.filter(r => r.kelas === k && inP(r));
+  // kelompokkan per siswa (nama dicocokkan dengan daftar siswa kelas)
+  const sis = live('siswa').filter(s => s.kelas === k), byNm = {}; sis.forEach(s => byNm[normNm(s.nama)] = s);
+  const G = {};
+  const kunci = r => { const s = byNm[normNm(r.nama)]; return s ? s.nama : String(r.nama || '').trim(); };
+  pl.forEach(r => { const n = kunci(r); (G[n] = G[n] || { nama: n, p: [], t: [] }).p.push(r); });
+  tl.forEach(r => { const n = kunci(r); (G[n] = G[n] || { nama: n, p: [], t: [] }).t.push(r); });
+  const rows = Object.values(G).sort((a, b) => (b.p.length + b.t.length) - (a.p.length + a.t.length) || a.nama.localeCompare(b.nama, 'id'));
+  const jenisRingkas = arr => Object.entries(arr.reduce((o, r) => (o[r.jenis || 'Lainnya'] = (o[r.jenis || 'Lainnya'] || 0) + 1, o), {})).map(([j, n]) => `${esc(j)}${n > 1 ? ' ×' + n : ''}`).join(', ');
+  const ringkas = `<div class="cards" style="margin-bottom:12px"><div class="card c-pink" style="color:var(--ink)"><b style="font-size:1.6rem">${pl.length}</b><br><span class="small">pelanggaran atribut</span></div><div class="card c-peach" style="color:var(--ink)"><b style="font-size:1.6rem">${tl.length}</b><br><span class="small">keterlambatan</span></div><div class="card c-lilac" style="color:var(--ink)"><b style="font-size:1.6rem">${rows.length}</b><br><span class="small">siswa tercatat</span></div></div>`;
+  box.innerHTML = head + ringkas + (rows.length ? `<div class="scroll" style="max-height:62vh"><table><thead><tr><th>No</th><th>Nama</th><th class="c">Pelanggaran</th><th>Jenis pelanggaran</th><th class="c">Terlambat</th><th>Terakhir</th><th></th></tr></thead><tbody>${rows.map((g, i) => {
+      const semua = g.p.map(r => ({ ...r, _t: 'p' })).concat(g.t.map(r => ({ ...r, _t: 't' }))).sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)));
+      const perlu = g.p.length + g.t.length >= 3;
+      return `<tr${perlu ? ' style="background:#fff1f4"' : ''}><td>${i + 1}</td><td><b>${esc(g.nama)}</b>${perlu ? ' <span class="tag wait">perlu perhatian</span>' : ''}</td><td class="c">${g.p.length || ''}</td><td class="small">${jenisRingkas(g.p)}</td><td class="c">${g.t.length || ''}</td><td class="small">${tglOsis(semua[0] && semua[0].tanggal)}</td><td><button class="btn sm" data-os="${i}">Rincian</button></td></tr>
+        <tr data-osd="${i}" hidden><td></td><td colspan="6" class="small">${semua.map(r => r._t === 'p' ? `• ${tglOsis(r.tanggal)} — <b>${esc(r.jenis || 'Pelanggaran')}</b>${r.ket ? ': ' + esc(r.ket) : ''}` : `• ${tglOsis(r.tanggal)} — <b>Terlambat</b>${r.jam ? ' pukul ' + esc(r.jam) : ''}${r.alasan ? ' (' + esc(r.alasan) + ')' : ''}`).join('<br>')}</td></tr>`;
+    }).join('')}</tbody></table></div>` : `<p class="mut">Tidak ada catatan pelanggaran atau keterlambatan untuk kelas ${esc(k)} pada periode ini. 🌸</p>`)
+    + `<p class="small mut" style="margin-top:8px">Diperbarui ${new Date(OSIS.waktu).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. Siswa dengan 3 catatan atau lebih ditandai.</p>`;
+  bind();
+  box.querySelectorAll('[data-os]').forEach(b => b.onclick = () => { const tr = box.querySelector(`[data-osd="${b.dataset.os}"]`); tr.hidden = !tr.hidden; b.textContent = tr.hidden ? 'Rincian' : 'Tutup'; });
 }
 /* ===== Wakasek: progres pengisian ===== */
 VIEWS.progres = el => {
@@ -823,6 +874,14 @@ VIEWS.atur = el => {
     if (k === 'tp' || k === 'sem') { await flush(); try { await doLogin(S.user, S.pin); startApp(); toast(`Buku nilai ${cfg('tp')} ${cfg('sem')} dibuka`); } catch (e) { toast('Gagal memuat ulang: ' + e.message); } }
     else toast('Tersimpan', true);
   });
+  const os = document.createElement('div'); os.className = 'sheet'; os.style.marginTop = '18px';
+  os.innerHTML = `<span class="pill">Sambungan OSIS LIMATA</span><p class="small mut">Catatan pelanggaran atribut dan keterlambatan dari aplikasi OSIS ditampilkan di menu wali kelas (tab <b>Catatan OSIS</b>), hanya untuk kelas masing-masing dan tidak masuk rapor. Masukkan <b>PIN pembina OSIS</b>; PIN disimpan di server Buku Nilai dan tidak pernah terlihat oleh guru.</p>
+   <div class="row"><label class="f">PIN pembina OSIS<input id="osPin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN pembina"></label><button class="btn pri sm" id="osSave">Simpan & uji</button><button class="btn sm" id="osOff">Putuskan</button></div><p class="small" id="osSt">Memeriksa…</p>`;
+  el.appendChild(os);
+  const st = t => { const x = $('#osSt'); if (x) x.innerHTML = t; };
+  api('cekOsis').then(r => st(r.ok ? (r.aktif ? '✓ Tersambung ke aplikasi OSIS.' : 'Belum tersambung.') : (/aksi tidak dikenal/i.test(r.error) ? '⚠ Server Buku Nilai belum diperbarui (Code.gs versi baru belum diterapkan).' : '⚠ ' + esc(r.error)))).catch(e => st('⚠ ' + esc(e.message)));
+  $('#osSave').onclick = async () => { const pin = $('#osPin').value.trim(); if (!pin) { toast('Isi PIN pembina OSIS'); return; } st('Menghubungi aplikasi OSIS…'); try { const r = await api('setOsis', { pin }); if (!r.ok) throw new Error(r.error); $('#osPin').value = ''; OSIS = null; st(`✓ Tersambung. Terbaca ${r.pelanggaran} catatan pelanggaran dan ${r.terlambat} keterlambatan.`); } catch (e) { st('⚠ ' + esc(e.message)); } };
+  $('#osOff').onclick = async () => { if (!await ask('Putuskan sambungan OSIS?', 'Tab Catatan OSIS di menu wali kelas tidak akan menampilkan data. Bisa disambungkan lagi kapan saja.', 'Putuskan')) return; try { const r = await api('setOsis', { hapus: true }); if (!r.ok) throw new Error(r.error); OSIS = null; st('Belum tersambung.'); } catch (e) { st('⚠ ' + esc(e.message)); } };
 };
 
 /* ===== Wakasek: data sekolah ===== */
