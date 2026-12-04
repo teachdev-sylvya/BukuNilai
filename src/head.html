@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buku Nilai Guru · SMPN 5 Tangerang</title>
+<meta name="theme-color" content="#cbbff2">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Patrick+Hand&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#cbbff2;--paper:#fffbfe;--line:#bfaef0;--ink:#3f3470;--muted:#7a6fa6;--deep:#7b68d9;
+--pink:#fbd3e4;--pinkD:#f0569a;--mint:#d6f1df;--mintD:#2f9e5e;--peach:#ffe6c7;--peachD:#d9870a;--lilac:#e4dcff;--lilacD:#8b6cf0;--blue:#d9e6ff;--blueD:#4a7ee0;
+--bad:#d43a5c;--badBg:#ffe1e8;--good:#2f9e5e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{min-height:100vh;color:var(--ink);font:16px/1.45 "Fredoka",system-ui,sans-serif;
+ background:linear-gradient(rgba(255,255,255,.18) 1px,transparent 1px) 0 0/28px 28px,linear-gradient(90deg,rgba(255,255,255,.18) 1px,transparent 1px) 0 0/28px 28px,radial-gradient(900px 500px at 15% 0%,#ddd3fb 0%,transparent 60%),var(--bg);background-attachment:fixed;overflow-x:clip}
+.hand{font-family:"Patrick Hand",cursive}
+h1,h2,h3{margin:0;font-weight:600;line-height:1.15}h2{font-size:1.35rem}h3{font-size:1.1rem}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{background:#fff;border:2px solid var(--line);border-radius:12px;padding:8px 11px;min-height:42px;font-size:16px}
+textarea{min-height:70px;resize:vertical}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--deep);outline-offset:1px}
+.btn{border:2px solid var(--line);background:#fff;border-radius:999px;padding:8px 16px;min-height:42px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--ink)}
+.btn:hover{border-color:var(--deep)}.btn.pri{background:var(--deep);border-color:var(--deep);color:#fff}.btn.dan{color:var(--bad)}.btn.sm{min-height:34px;padding:4px 12px;font-size:.92rem}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:.9rem;color:var(--muted);font-weight:500}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.mut{color:var(--muted)}.small{font-size:.9rem}
+/* layout */
+.app{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100vh}
+aside{position:sticky;top:0;height:100vh;padding:18px 12px;display:flex;flex-direction:column;gap:14px;background:rgba(255,251,254,.55);border-right:2.5px dashed var(--line);backdrop-filter:blur(4px)}
+.brand{padding:6px 10px}.brand b{display:block;font-size:1.25rem;font-weight:700}.brand span{font-family:"Patrick Hand",cursive;color:var(--muted);font-size:1.05rem}
+nav{display:flex;flex-direction:column;gap:3px;overflow:auto}
+nav a{display:flex;align-items:center;min-height:42px;padding:8px 14px;border-radius:14px;color:var(--ink);text-decoration:none;font-weight:500}
+nav a:hover{background:#fff}nav a.on{background:var(--lilac);box-shadow:0 0 0 2px var(--lilacD) inset;font-weight:600}
+nav .sep{font-family:"Patrick Hand",cursive;color:var(--muted);padding:10px 14px 2px;font-size:1.05rem}
+.who{margin-top:auto;background:#fff;border-radius:16px;padding:10px 12px;font-size:.9rem;box-shadow:0 0 0 2px var(--line) inset}
+main{padding:22px clamp(12px,2.4vw,34px) 70px;display:flex;flex-direction:column;gap:22px}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.top h1{font-size:clamp(1.4rem,3vw,1.9rem)}.top h1 .name{color:var(--deep)}
+.sync{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:5px 12px;font-size:.88rem;font-weight:600;background:var(--mint);color:var(--mintD)}
+.sync.busy{background:var(--blue);color:var(--blueD)}.sync.err{background:var(--pink);color:var(--bad)}
+.sheet{position:relative;background:var(--paper);border-radius:26px;padding:26px clamp(14px,2vw,26px);box-shadow:0 0 0 4px #ece6ff,0 12px 0 -2px rgba(123,104,217,.16),0 22px 36px -20px rgba(63,52,112,.45)}
+.sheet::before{content:"";position:absolute;inset:10px;border:2.5px dashed var(--line);border-radius:20px;pointer-events:none}
+.sheet>*{position:relative}
+.sheet>h2{margin-bottom:12px}
+.pill{display:inline-block;background:var(--lilac);padding:4px 16px;border-radius:999px;font-weight:700;box-shadow:0 0 0 3px #fff,0 0 0 5px var(--line);margin-bottom:14px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.card{background:var(--c,var(--lilac));border-radius:20px;padding:14px 16px;box-shadow:0 0 0 2px var(--cd,var(--lilacD)) inset,0 6px 0 -3px rgba(63,52,112,.12);display:flex;flex-direction:column;gap:6px}
+.card small{color:#5d5287;font-family:"Patrick Hand",cursive;font-size:1.05rem}.card b{font-size:1.7rem;line-height:1.1}
+.c-pink{--c:var(--pink);--cd:var(--pinkD)}.c-mint{--c:var(--mint);--cd:var(--mintD)}.c-peach{--c:var(--peach);--cd:var(--peachD)}.c-blue{--c:var(--blue);--cd:var(--blueD)}.c-lilac{--c:var(--lilac);--cd:var(--lilacD)}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:.95rem}
+th,td{padding:6px 8px;border-bottom:1.5px solid #ece6ff;text-align:left;vertical-align:middle}
+th{font-weight:600;color:var(--muted);background:var(--paper);position:sticky;top:0;z-index:1;font-size:.88rem}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}td.c,th.c{text-align:center}
+tr.click{cursor:pointer}tr.click:hover td{background:#f6f2ff}
+.lo{background:var(--badBg)!important;color:var(--bad);font-weight:600}
+.tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.82rem;font-weight:600;background:var(--lilac);color:var(--ink);white-space:nowrap}
+.tag.ok{background:var(--mint);color:var(--mintD)}.tag.no{background:var(--pink);color:var(--bad)}.tag.wait{background:var(--peach);color:var(--peachD)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:2px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;cursor:pointer;font-weight:500;min-height:36px}
+.chip.on{background:var(--deep);border-color:var(--deep);color:#fff}
+.note{background:var(--lilac);border-radius:14px;padding:10px 14px;font-size:.95rem}.note.warn{background:var(--peach)}.note.bad{background:var(--pink)}
+/* buku nilai grid */
+.gb{border-collapse:separate;border-spacing:0}
+.gb th,.gb td{border-bottom:1.5px solid #ece6ff;padding:3px 4px}
+.gb td.nm{position:sticky;left:0;background:var(--paper);z-index:1;min-width:190px;max-width:260px}
+.gb th.nm{left:0;z-index:2}
+.gb input.v{width:54px;min-height:34px;padding:4px 6px;text-align:center;border-radius:9px;border-width:1.5px;font-variant-numeric:tabular-nums}
+.gb input.v.emp{background:#fff6f8;border-color:#f3c3cf}.gb input.v.bad{border-color:var(--bad);color:var(--bad)}
+.gb input.lbl{width:100px;min-height:30px;font-size:.78rem;padding:3px 6px;border-width:1.5px;border-radius:8px}
+.gb textarea{min-height:34px;height:34px;width:280px;font-size:.85rem;padding:5px 8px;border-width:1.5px;border-radius:9px}
+.gb td.rp{font-weight:700;text-align:center;min-width:58px}
+.bars{display:flex;flex-direction:column;gap:7px}
+.bar{display:grid;grid-template-columns:150px minmax(0,1fr) 56px;gap:10px;align-items:center;font-size:.93rem}
+.bar .t{height:16px;background:#f1ecff;border-radius:999px;overflow:hidden}.bar .t i{display:block;height:100%;background:var(--lilacD);border-radius:999px}
+.bar .t i.lo{background:var(--pinkD)}.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.hist{display:flex;align-items:flex-end;gap:6px;height:170px;padding-top:10px}
+.hist div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;font-size:.8rem;height:100%}
+.hist div i{display:block;width:100%;background:var(--blueD);border-radius:8px 8px 3px 3px;min-height:2px}
+.hist div i.lo{background:var(--pinkD)}
+.week{display:grid;gap:6px}
+.slot{background:var(--blue);border-radius:12px;padding:6px 8px;font-size:.86rem;box-shadow:0 0 0 1.5px var(--blueD) inset}
+.slot b{display:block}
+.absen{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px}
+.absen .s{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border-radius:12px;padding:5px 8px;box-shadow:0 0 0 1.5px #ece6ff inset}
+.seg{display:inline-flex;border-radius:999px;overflow:hidden;box-shadow:0 0 0 1.5px var(--line) inset}
+.seg button{border:0;background:transparent;padding:4px 9px;min-height:32px;font-weight:600;cursor:pointer}
+.seg button.on[data-v=H]{background:var(--mint);color:var(--mintD)}.seg button.on[data-v=S]{background:var(--blue);color:var(--blueD)}.seg button.on[data-v=I]{background:var(--peach);color:var(--peachD)}.seg button.on[data-v=A]{background:var(--pink);color:var(--bad)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 12px 10px 18px;border-radius:16px;display:none;gap:12px;align-items:center;z-index:60;max-width:calc(100vw - 24px);box-shadow:0 10px 30px #0004}
+.toast.show{display:flex}.toast button{background:#fff;color:var(--ink);border:0;border-radius:999px;padding:6px 12px;font-weight:600;cursor:pointer}
+.dlg{position:fixed;inset:0;background:#3f347066;display:none;align-items:center;justify-content:center;z-index:70;padding:14px}
+.dlg.show{display:flex}.dlg .sheet{max-width:520px;width:100%;max-height:90vh;overflow:auto}
+.login{min-height:100vh;display:grid;place-items:center;padding:20px}
+.login .sheet{width:min(440px,100%);padding:34px 28px}
+.ttl{font-size:2rem;font-weight:700;text-align:center}.ttl+p{text-align:center;margin:2px 0 18px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px}
+details summary{cursor:pointer;font-weight:600}
+[hidden]{display:none!important}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}aside{position:sticky;top:0;height:auto;z-index:30;padding:8px 10px;gap:6px;flex-direction:column}nav{flex-direction:row;overflow-x:auto}nav a{flex:none;min-height:38px;padding:6px 12px;font-size:.92rem}nav .sep,.who{display:none}.brand span{display:none}.brand b{font-size:1.05rem}.bar{grid-template-columns:96px minmax(0,1fr) 46px}}
+#printArea{display:none}
+.rp-page{background:#fff;color:#000;font:12pt/1.35 "Times New Roman",Times,serif;padding:14mm 16mm;width:215mm;min-height:330mm;margin:0 auto;box-shadow:0 0 0 1px #ccc}
+.rp-page h3{text-align:center;font:bold 14pt "Times New Roman",serif;margin:0 0 10px}
+.rp-page table{width:100%;border-collapse:collapse;font-size:12pt}
+.rp-page .id td{border:0;padding:1px 4px;vertical-align:top}
+.rp-page .bt th,.rp-page .bt td{border:1px solid #000;padding:3px 6px;vertical-align:middle;color:#000;background:#fff;position:static}
+.rp-page .bt th{text-align:center;font-weight:bold}
+.rp-page .bt td.c{text-align:center}
+.rp-page .sec{font-weight:bold;margin:12px 0 4px}
+.rp-page .ttd{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px;text-align:center}
+.rp-page .ttd .sp{height:64px}
+.rp-page .ttd .ks{grid-column:1/-1;margin-top:10px}
+.preview{overflow:auto;background:#eee;border-radius:14px;padding:14px}
+@media print{@page{size:215mm 330mm;margin:0}aside,.top .btns,.noprint{display:none!important}.app{display:block}body{background:#fff}.sheet{box-shadow:none}.sheet::before{display:none}
+ body.pr #app,body.pr #login,body.pr .toast,body.pr .dlg{display:none!important}body.pr #printArea{display:block}body.pr .rp-page{box-shadow:none;margin:0;page-break-after:always;break-after:page}}
+@media(prefers-reduced-motion:no-preference){main>section{animation:fi .25s ease-out}@keyframes fi{from{opacity:0;transform:translateY(5px)}}}
+</style>
+</head>
+<body>
+<div id="login" class="login" hidden>
+ <div class="sheet">
+  <div class="ttl">Buku Nilai Guru</div><p class="hand mut" style="font-size:1.2rem">SMP Negeri 5 Tangerang</p>
+  <form id="fLogin" class="row" style="flex-direction:column;align-items:stretch">
+   <label class="f" id="lUrl" hidden>Alamat server (URL Apps Script)<input id="iUrl" placeholder="https://script.google.com/macros/s/…/exec"></label>
+   <label class="f">Nama<select id="iUser"><option value="">Memuat daftar guru…</option></select></label>
+   <label class="f">PIN<input id="iPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN dari wakasek"></label>
+   <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="iRem" checked style="min-height:0;width:18px;height:18px"> Ingat saya di perangkat ini</label>
+   <button class="btn pri" style="justify-content:center">Masuk</button>
+   <p id="loginMsg" class="small" style="color:var(--bad);margin:0;min-height:1.2em"></p>
+  </form>
+ </div>
+</div>
+<div id="app" class="app" hidden>
+ <aside>
+  <div class="brand"><b>Buku Nilai</b><span>SMPN 5 Tangerang</span></div>
+  <nav id="nav"></nav>
+  <div class="who" id="who"></div>
+ </aside>
+ <main>
+  <div class="top"><div><h1 id="hello"></h1><div class="hand mut" id="sub" style="font-size:1.15rem"></div></div>
+   <div class="btns"><span class="sync" id="sync">Tersimpan</span><button class="btn sm" id="undoBtn" disabled>Urungkan</button><button class="btn sm" id="reloadBtn">Muat ulang data</button><button class="btn sm" id="outBtn">Keluar</button></div></div>
+  <section id="view"></section>
+ </main>
+</div>
+<div class="toast" id="toast"><span id="toastMsg"></span><button id="toastBtn" hidden>Urungkan</button></div>
+<div id="printArea"></div>
+<div class="dlg" id="dlg"><div class="sheet" id="dlgBody"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>

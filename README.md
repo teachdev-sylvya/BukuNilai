@@ -1,0 +1,57 @@
+# Buku Nilai Guru — SMPN 5 Tangerang
+
+Aplikasi buku nilai untuk guru SMP Negeri 5 Tangerang. Setiap guru masuk dengan PIN masing-masing. Semua isian tersimpan otomatis ke Google Sheet sekolah, dan setiap perubahan bisa dibatalkan lewat tombol **Urungkan**.
+
+## Isi aplikasi
+
+**Untuk guru**
+- **Beranda**: jadwal mengajar hari ini dan status agenda.
+- **Jadwal**: jadwal mengajar per minggu.
+- **Agenda mengajar**: isi materi dan absensi (H/S/I/A) sesuai jadwal.
+- **Buku nilai**: nilai harian H1–H10 dengan label tujuan pembelajaran, ASTS, ASAS, nilai rapor otomatis = (2 × rata-rata harian + ASTS + ASAS) ÷ 4, dan deskripsi capaian otomatis yang tetap bisa diubah. Nilai bisa diisi langsung di aplikasi, atau diunduh ke Excel lalu diunggah kembali.
+- **Kehadiran**: rekap otomatis dari agenda.
+- **Analisis kelas**: sebaran nilai, rata-rata per TP, dan daftar siswa yang perlu remedial.
+- **Catatan kasus** siswa.
+- **Akun & PIN**: ganti PIN.
+
+**Untuk wali kelas** (menu muncul otomatis bagi guru yang ditetapkan sebagai wali)
+- **Leger nilai**: semua mapel di kelasnya, dengan jumlah, rata-rata, dan peringkat. Bisa diunduh ke Excel.
+- **Kehadiran, ekskul & catatan wali**: ketidakhadiran bisa diisi otomatis dari agenda guru.
+- **Cetak rapor**: satu siswa atau sekelas sekaligus, di kertas F4, huruf 12 pt. Hasilnya bisa disimpan sebagai PDF.
+
+**Untuk wakasek (admin)**
+- Progres pengisian nilai per guru.
+- Leger semua kelas.
+- Data sekolah: guru & PIN, siswa, pembagian tugas, jadwal, wali kelas. Semuanya bisa diimpor dari Excel; format Excel-nya bisa diunduh di aplikasi.
+- Pengaturan: tahun pelajaran, semester, KKTP kelas 7/8/9, kepala sekolah, alamat, tanggal rapor.
+
+## Cara memasang (sekali saja)
+
+1. **Buat Google Sheet baru** di Google Drive sekolah, misalnya bernama "Database Buku Nilai".
+2. Di Sheet itu buka **Ekstensi → Apps Script**. Hapus isi yang ada, lalu tempel seluruh isi file `Code.gs` dari repo ini. Simpan.
+3. Pilih fungsi **`setup`**, lalu klik **Jalankan**. Izinkan akses yang diminta. Tab-tab tabel akan dibuat otomatis di Sheet.
+4. Klik **Terapkan → Penerapan baru → Aplikasi web**:
+   - Jalankan sebagai: **Saya**
+   - Yang memiliki akses: **Siapa saja**
+   
+   Klik **Terapkan**, lalu salin URL yang berakhiran `/exec`.
+5. Di repo ini, buka file `index.html`, cari baris:
+   ```js
+   const API_URL = "";
+   ```
+   Tempel URL tadi di antara tanda kutip, lalu simpan (commit).
+6. Aktifkan GitHub Pages: **Settings → Pages → Branch: main / (root)**. Aplikasinya akan ada di `https://teachdev-sylvya.github.io/bukunilai/`.
+
+## Mulai pakai
+
+1. Buka aplikasinya, pilih **Wakasek Kurikulum**, lalu masuk dengan PIN awal **123456**. Segera ganti PIN di menu Akun & PIN.
+2. Di **Pengaturan**, isi tahun pelajaran, semester, KKTP, nama dan NIP kepala sekolah, alamat sekolah, dan tanggal rapor.
+3. Di **Data Sekolah**, impor secara berurutan: guru (PIN dibuat otomatis, dan daftar PIN bisa diunduh atau disalin untuk WhatsApp), siswa, pembagian tugas, jadwal, lalu wali kelas.
+4. Bagikan link aplikasi dan PIN ke masing-masing guru.
+
+## Catatan
+
+- Jika internet putus, isian disimpan dulu di perangkat dan dikirim otomatis saat sinyal kembali (lihat label "Tersimpan ✓" di kanan atas).
+- Mapel agama: siswa otomatis hanya muncul di mapel agama yang sesuai dengan agamanya.
+- Saat `Code.gs` diubah, perbarui penerapannya di **Terapkan → Kelola penerapan → Edit → Versi baru**, agar URL tetap sama.
+- Kode sumber ada di folder `src/`. File `index.html` dibuat dengan `bash build.sh`.
