@@ -92,7 +92,10 @@ let toastT;
 function toast(msg, undo) { $('#toastMsg').textContent = msg; $('#toastBtn').hidden = !undo; $('#toast').classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => $('#toast').classList.remove('show'), undo ? 7000 : 4200); }
 function dialog(html, bind) { $('#dlgBody').innerHTML = html; $('#dlg').classList.add('show'); const close = () => $('#dlg').classList.remove('show'); bind && bind(close); return close; }
 function ask(title, msg, yes = 'Ya, lanjutkan') { return new Promise(res => dialog(`<h2>${esc(title)}</h2><p class="mut">${esc(msg)}</p><div class="btns" style="justify-content:flex-end"><button class="btn" id="dNo">Batal</button><button class="btn pri" id="dYes">${esc(yes)}</button></div>`, close => { $('#dNo').onclick = () => { close(); res(false); }; $('#dYes').onclick = () => { close(); res(true); }; })); }
-async function saveFile(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+async function saveFile(name, blob) {
+  try { if (window.claude && claude.use) { const d = await claude.use('downloads'); if (d) { await d.save({ filename: name, data: blob }); toast('Berkas disiapkan: ' + name, true); return; } } }
+  catch (e) { if (e && e.code === 'declined') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 
 /* ===== Masuk ===== */
 async function loadGuruList() {

@@ -9,13 +9,19 @@ function startApp() {
   $('#who').innerHTML = `<b>${esc(S.nama)}</b><br><span class="mut">${isAdmin() ? 'Wakasek / admin' : 'Guru'} · TP ${esc(S.d.tp || '–')} ${esc(S.d.sem || '')}</span>`;
   setSync(); updUndo(); render(); if (pending()) scheduleFlush(500);
 }
+let RENDERING = false;
 function render() {
+  if (RENDERING) return; RENDERING = true;
+  try {
+  // lepaskan fokus dulu supaya isian yang sedang diketik tersimpan sebelum tampilan diganti
+  const fa = document.activeElement; if (fa && fa !== document.body && $('#view').contains(fa)) fa.blur();
   cur = location.hash.slice(1) || 'beranda'; if (!VIEWS[cur] || (MENU_ADMIN.some(m => m[0] === cur) && !isAdmin())) cur = 'beranda';
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.k === cur));
   const h = new Date().getHours(), salam = h < 11 ? 'pagi' : h < 15 ? 'siang' : h < 18 ? 'sore' : 'malam';
   $('#hello').innerHTML = `Selamat ${salam}, <span class="name">${esc(S.nama)}</span>`;
   $('#sub').textContent = `Tahun pelajaran ${S.d.tp || '(belum diatur)'} · Semester ${S.d.sem || '–'} · ${tglID(todayISO())}`;
   try { VIEWS[cur]($('#view')); } catch (e) { console.error(e); $('#view').innerHTML = `<div class="sheet"><h2>Terjadi kesalahan</h2><p class="mut">${esc(e.message)}</p></div>`; }
+  } finally { RENDERING = false; }
 }
 window.addEventListener('hashchange', () => S.d && render());
 const tKey = t => t.mapel + '|' + t.kelas;

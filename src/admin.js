@@ -18,18 +18,25 @@ VIEWS.progres = el => {
 
 /* ===== Wakasek: leger ===== */
 VIEWS.leger = el => renderLeger(el, uniq(live('siswa').map(s => s.kelas)).sort(sortKelas), 'lgK');
+/** kolom leger: mapel agama digabung jadi satu kolom "Agama" sesuai agama siswa */
+function legerKolom(kl) { const mp = uniq(live('tugas').filter(t => t.kelas === kl).map(t => t.mapel)).sort((a, b) => urutMapel(a) - urutMapel(b) || a.localeCompare(b)); const ag = mp.filter(m => agamaMapel(m)); return { ag, cols: (ag.length ? ['Agama'] : []).concat(mp.filter(m => !agamaMapel(m))) }; }
+function nilaiLeger(s, kl, col, ag) {
+  if (col !== 'Agama') return ((S.d.nilai || []).find(n => n.id === nid(col, kl, s.id)) || {}).rapor ?? null;
+  const cand = ag.filter(m => !s.agama || agamaMapel(m) === normAgama(s.agama)).concat(ag);
+  for (const m of cand) { const v = ((S.d.nilai || []).find(n => n.id === nid(m, kl, s.id)) || {}).rapor; if (v != null) return v; }
+  return null;
+}
 function renderLeger(el, kelasList, key) {
   let k = LS.get(key, ''); if (!kelasList.includes(k)) k = kelasList[0] || '';
-  const mp = uniq(live('tugas').filter(t => t.kelas === k).map(t => t.mapel)).sort((a, b) => urutMapel(a) - urutMapel(b) || a.localeCompare(b));
+  const { ag, cols } = legerKolom(k);
   const kk = kktpOf(k), sis = live('siswa').filter(s => s.kelas === k).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
-  const rows = sis.map(s => { const v = mp.map(m => { const ag = agamaMapel(m); if (ag && s.agama && s.agama !== ag) return undefined; return ((S.d.nilai || []).find(n => n.id === nid(m, k, s.id)) || {}).rapor ?? null; }); const ok = v.filter(x => x != null); return { s, v, sum: ok.reduce((a, b) => a + b, 0), avg: mean(ok) }; });
+  const rows = sis.map(s => { const v = cols.map(c => nilaiLeger(s, k, c, ag)); const ok = v.filter(x => x != null); return { s, v, sum: ok.reduce((a, b) => a + b, 0), avg: mean(ok) }; });
   const rk = [...rows].filter(r => r.avg != null).sort((a, b) => b.avg - a.avg); rows.forEach(r => r.rank = r.avg == null ? '' : rk.indexOf(r) + 1);
-  const agamaCols = mp.filter(m => agamaMapel(m)), umum = mp.filter(m => !agamaMapel(m));
   el.innerHTML = `<div class="sheet"><span class="pill">Leger nilai rapor · ${esc(S.d.tp)} ${esc(S.d.sem)}</span>
    <div class="row" style="margin-bottom:12px"><label class="f">Kelas<select id="lgK">${kelasList.map(x => `<option ${x === k ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label><button class="btn sm" id="lgX">Unduh leger kelas ini</button>${kelasList.length > 1 ? '<button class="btn sm" id="lgXa">Unduh leger semua kelas</button>' : ''}</div>
-   ${!mp.length ? '<p class="mut">Belum ada pembagian tugas untuk kelas ini.</p>' : `<div class="scroll" style="max-height:70vh"><table><thead><tr><th>No</th><th>Nama</th>${mp.map(m => `<th class="n">${esc(m)}</th>`).join('')}<th class="n">Jumlah</th><th class="n">Rata-rata</th><th class="n">Peringkat</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.s.nama)}</td>${r.v.map(v => v === undefined ? '<td class="n mut">·</td>' : `<td class="n ${v == null || v < kk ? 'lo' : ''}">${v ?? ''}</td>`).join('')}<td class="n">${r.sum || ''}</td><td class="n">${fmt(r.avg)}</td><td class="n">${r.rank}</td></tr>`).join('')}</tbody></table></div><p class="small mut">Sel merah: kosong atau di bawah KKTP ${kk}. Titik (·) = mapel agama lain.${agamaCols.length > 1 ? ' Kolom agama dipisah per agama.' : ''}</p>`}</div>`;
+   ${!cols.length ? '<p class="mut">Belum ada pembagian tugas untuk kelas ini.</p>' : `<div class="scroll" style="max-height:70vh"><table><thead><tr><th>No</th><th>Nama</th>${cols.map(m => `<th class="n">${esc(m)}</th>`).join('')}<th class="n">Jumlah</th><th class="n">Rata-rata</th><th class="n">Peringkat</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.s.nama)}${r.s.agama ? ` <span class="small mut">· ${esc(r.s.agama)}</span>` : ''}</td>${r.v.map(v => `<td class="n ${v == null || v < kk ? 'lo' : ''}">${v ?? ''}</td>`).join('')}<td class="n">${r.sum || ''}</td><td class="n">${fmt(r.avg)}</td><td class="n">${r.rank}</td></tr>`).join('')}</tbody></table></div><p class="small mut">Sel merah: kosong atau di bawah KKTP ${kk}. Kolom Agama berisi nilai pendidikan agama sesuai agama masing-masing siswa.</p>`}</div>`;
   $('#lgK').onchange = e => { LS.set(key, e.target.value); render(); };
-  const sheetOf = kl => { const mp2 = uniq(live('tugas').filter(t => t.kelas === kl).map(t => t.mapel)).sort((a, b) => urutMapel(a) - urutMapel(b) || a.localeCompare(b)); return live('siswa').filter(s => s.kelas === kl).sort((a, b) => a.nama.localeCompare(b.nama, 'id')).map((s, i) => { const o = { No: i + 1, NIS: s.nis, NISN: s.nisn, Nama: s.nama }; const vs = []; mp2.forEach(m => { const ag = agamaMapel(m); if (ag && s.agama && s.agama !== ag) { o[m] = ''; return; } const v = ((S.d.nilai || []).find(n => n.id === nid(m, kl, s.id)) || {}).rapor; o[m] = v ?? ''; if (v != null) vs.push(v); }); o.Jumlah = vs.reduce((a, b) => a + b, 0); o['Rata-rata'] = vs.length ? +mean(vs).toFixed(2) : ''; return o; }); };
+  const sheetOf = kl => { const L = legerKolom(kl); return live('siswa').filter(s => s.kelas === kl).sort((a, b) => a.nama.localeCompare(b.nama, 'id')).map((s, i) => { const o = { No: i + 1, NIS: s.nis, NISN: s.nisn, Nama: s.nama, 'Agama siswa': s.agama || '' }; const vs = []; L.cols.forEach(c => { const v = nilaiLeger(s, kl, c, L.ag); o[c === 'Agama' ? 'Pendidikan Agama' : c] = v ?? ''; if (v != null) vs.push(v); }); o.Jumlah = vs.reduce((a, b) => a + b, 0); o['Rata-rata'] = vs.length ? +mean(vs).toFixed(2) : ''; return o; }); };
   const dl = ks => { const wb = XLSX.utils.book_new(); ks.forEach(kl => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sheetOf(kl)), kl.slice(0, 31))); saveFile(`Leger ${ks.length === 1 ? ks[0] : 'Semua Kelas'} ${S.d.tp.replace('/', '-')} ${S.d.sem}.xlsx`, new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })])); };
   $('#lgX').onclick = () => dl([k]); $('#lgXa') && ($('#lgXa').onclick = () => dl(kelasList));
 }
