@@ -72,9 +72,10 @@ tr.click{cursor:pointer}tr.click:hover td{background:#f6f2ff}
 .gb th.nm{left:0;z-index:2}
 .gb input.v{width:54px;min-height:34px;padding:4px 6px;text-align:center;border-radius:9px;border-width:1.5px;font-variant-numeric:tabular-nums}
 .gb input.v.emp{background:#fff6f8;border-color:#f3c3cf}.gb input.v.bad{border-color:var(--bad);color:var(--bad)}
-.gb input.lbl{width:100px;min-height:30px;font-size:.78rem;padding:3px 6px;border-width:1.5px;border-radius:8px}
+.gb input.lbl{width:118px;min-height:30px;font-size:.78rem;padding:3px 6px;border-width:1.5px;border-radius:8px}
 .gb textarea{min-height:34px;height:34px;width:280px;font-size:.85rem;padding:5px 8px;border-width:1.5px;border-radius:9px}
 .gb td.rp{font-weight:700;text-align:center;min-width:58px}
+.gb td.rh{color:var(--muted);min-width:52px;font-variant-numeric:tabular-nums}
 .bars{display:flex;flex-direction:column;gap:7px}
 .bar{display:grid;grid-template-columns:150px minmax(0,1fr) 56px;gap:10px;align-items:center;font-size:.93rem}
 .bar .t{height:16px;background:#f1ecff;border-radius:999px;overflow:hidden}.bar .t i{display:block;height:100%;background:var(--lilacD);border-radius:999px}
@@ -196,11 +197,12 @@ async function api(action, body = {}) {
   if (!r.ok) throw new Error('Server menjawab ' + r.status);
   return r.json();
 }
+const MAXH = 40; // batas kolom nilai harian
 function parseRow(t, r) {
   const j = (v, d) => { if (v == null || v === '') return d; if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch (e) { return d; } };
-  if (t === 'nilai') { r.h = j(r.h, []); while (r.h.length < 10) r.h.push(null); r.h = r.h.slice(0, 10).map(num); r.asts = num(r.asts); r.asas = num(r.asas); r.rapor = num(r.rapor); }
+  if (t === 'nilai') { r.h = j(r.h, []); while (r.h.length < 10) r.h.push(null); r.h = r.h.slice(0, MAXH).map(num); r.asts = num(r.asts); r.asas = num(r.asas); r.rapor = num(r.rapor); }
   if (t === 'agenda') r.absen = j(r.absen, {});
-  if (t === 'tpLabel') { r.labels = j(r.labels, []); while (r.labels.length < 10) r.labels.push(''); }
+  if (t === 'tpLabel') { r.labels = j(r.labels, []); while (r.labels.length < 10) r.labels.push(''); r.labels = r.labels.slice(0, MAXH).map(x => x == null ? '' : String(x)); }
   return r;
 }
 function ingest(data) { ['nilai', 'agenda', 'tpLabel'].forEach(t => (data[t] || []).forEach(r => parseRow(t, r))); return data; }
@@ -313,9 +315,17 @@ const nid = (mapel, kelas, sid) => `${S.d.tp}|${S.d.sem}|${mapel}|${kelas}|${sid
 const lid = (mapel, kelas) => `${S.d.tp}|${S.d.sem}|${mapel}|${jenjangOf(kelas)}`;
 function nilaiOf(mapel, kelas, sid) { return (S.d.nilai || []).find(n => n.id === nid(mapel, kelas, sid)) || { id: nid(mapel, kelas, sid), tp: S.d.tp, sem: S.d.sem, mapel, kelas, siswaId: sid, h: Array(10).fill(null), asts: null, asas: null, rapor: null, desk: '', deskManual: '' }; }
 function labelsOf(mapel, kelas) { return ((S.d.tpLabel || []).find(l => l.id === lid(mapel, kelas)) || {}).labels || Array(10).fill(''); }
-function hitungRapor(n) { const hs = n.h.filter(x => x != null), a = mean(hs); const parts = []; if (a != null) parts.push([a, 2]); if (n.asts != null) parts.push([n.asts, 1]); if (n.asas != null) parts.push([n.asas, 1]); if (!parts.length) return null; return Math.round(parts.reduce((s, [v, w]) => s + v * w, 0) / parts.reduce((s, [, w]) => s + w, 0)); }
+/** kelompokkan nilai harian per tujuan pembelajaran: kolom dengan TP sama dirata-rata dulu */
+const tpKey = l => String(l || '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/\.$/, '');
+function kelompokTP(h, labels) {
+  const g = new Map();
+  (h || []).forEach((v, i) => { if (v == null) return; const l = String((labels || [])[i] || '').trim(), key = l ? tpKey(l) : '#' + i; if (!g.has(key)) g.set(key, { l: l || 'H' + (i + 1), cols: [], vs: [], named: !!l }); const x = g.get(key); x.cols.push(i); x.vs.push(v); });
+  return [...g.values()].map(x => Object.assign(x, { v: mean(x.vs) }));
+}
+function rataHarian(n, labels) { const g = kelompokTP(n.h, labels); return g.length ? mean(g.map(x => x.v)) : null; }
+function hitungRapor(n, labels) { const a = rataHarian(n, labels || labelsOf(n.mapel, n.kelas)); const parts = []; if (a != null) parts.push([a, 2]); if (n.asts != null) parts.push([n.asts, 1]); if (n.asas != null) parts.push([n.asas, 1]); if (!parts.length) return null; return Math.round(parts.reduce((s, [v, w]) => s + v * w, 0) / parts.reduce((s, [, w]) => s + w, 0)); }
 function buatDesk(n, labels, kktp) {
-  const items = n.h.map((v, i) => ({ v, l: (labels[i] || '').trim() })).filter(x => x.v != null && x.l);
+  const items = kelompokTP(n.h, labels).filter(x => x.named).map(x => ({ v: x.v, l: x.l }));
   if (n.rapor == null) return '';
   if (!items.length) return n.rapor >= kktp ? 'Menunjukkan penguasaan yang ' + (n.rapor >= 90 ? 'sangat baik' : 'baik') + ' terhadap seluruh tujuan pembelajaran semester ini.' : 'Perlu bimbingan untuk mencapai tujuan pembelajaran semester ini.';
   const hi = items.reduce((a, b) => b.v > a.v ? b : a), lo = items.reduce((a, b) => b.v < a.v ? b : a);
@@ -408,28 +418,33 @@ VIEWS.nilai = el => {
   const { list, k, t } = pickTugas('bnKey'); if (!t) { el.innerHTML = noTugas(); return; }
   const sis = siswaOf(t.kelas, t.mapel), labels = labelsOf(t.mapel, t.kelas), kk = kktpOf(t.kelas);
   const rows = sis.map(s => ({ s, n: nilaiOf(t.mapel, t.kelas, s.id) }));
-  const usedH = Math.max(3, ...rows.map(r => { let m = 0; r.n.h.forEach((v, i) => { if (v != null) m = i + 1; }); return m; }), labels.reduce((m, l, i) => l ? i + 1 : m, 0)) ;
-  const nCol = Math.min(10, usedH + 1);
+  const usedH = Math.max(3, ...rows.map(r => { let m = 0; r.n.h.forEach((v, i) => { if (v != null) m = i + 1; }); return m; }), labels.reduce((m, l, i) => l ? i + 1 : m, 0));
+  const tambah = LS.get('hcol_' + k, 0), nCol = Math.min(MAXH, Math.max(usedH + 1, tambah));
+  const tpList = uniq(labels.map(l => String(l || '').trim()).filter(Boolean));
+  const grupTP = kelompokTP(labels.map((l, i) => String(l || '').trim() ? 1 : null), labels).filter(x => x.cols.length > 1);
   const done = rows.filter(r => lengkap(r.n)).length, under = rows.filter(r => r.n.rapor != null && r.n.rapor < kk).length;
   el.innerHTML = `<div class="sheet"><span class="pill">Buku nilai</span>
-   <div class="row" style="margin-bottom:10px">${tugasSelect('bnSel', list, k)}<div class="btns" style="margin-left:auto"><button class="btn sm" id="bnX">Unduh Excel</button><button class="btn sm" id="bnXa">Unduh semua kelas saya</button><label class="btn sm" style="cursor:pointer">Unggah Excel<input type="file" id="bnU" accept=".xlsx,.xls" hidden multiple></label></div></div>
+   <div class="row" style="margin-bottom:10px">${tugasSelect('bnSel', list, k)}<div class="btns" style="margin-left:auto"><button class="btn sm pri" id="bnAuto">Isi otomatis</button><button class="btn sm" id="bnX">Unduh Excel</button><button class="btn sm" id="bnXa">Unduh semua kelas saya</button><label class="btn sm" style="cursor:pointer">Unggah Excel<input type="file" id="bnU" accept=".xlsx,.xls" hidden multiple></label></div></div>
    <div class="chips small" style="margin-bottom:10px"><span class="tag">${sis.length} siswa</span><span class="tag ${done === sis.length && sis.length ? 'ok' : 'wait'}">lengkap ${done}/${sis.length}</span><span class="tag ${under ? 'no' : 'ok'}">di bawah KKTP ${kk}: ${under}</span><span class="tag">Rapor = (2 × rata-rata harian + ASTS + ASAS) ÷ 4</span></div>
+   ${grupTP.length ? `<div class="note small" style="margin-bottom:10px">TP yang sama dirata-rata dulu sebelum masuk rata-rata harian: ${grupTP.map(g => `<b>${esc(g.l)}</b> (${g.cols.map(i => 'H' + (i + 1)).join(', ')})`).join('; ')}.</div>` : ''}
    ${!sis.length ? '<p class="mut">Belum ada siswa di kelas ini. Wakasek perlu mengimpor daftar siswa.</p>' : `<div class="scroll" style="max-height:72vh"><table class="gb" id="gb"><thead>
-    <tr><th class="nm">Tujuan pembelajaran →</th>${Array.from({ length: nCol }, (_, i) => `<th><input class="lbl" data-l="${i}" value="${esc(labels[i])}" placeholder="TP ${i + 1}" title="Tujuan pembelajaran untuk nilai harian ${i + 1}"></th>`).join('')}<th colspan="4"></th></tr>
-    <tr><th class="nm">Nama siswa</th>${Array.from({ length: nCol }, (_, i) => `<th class="c">H${i + 1}</th>`).join('')}<th class="c">ASTS</th><th class="c">ASAS</th><th class="c">Rapor</th><th>Deskripsi capaian</th></tr></thead>
+    <tr><th class="nm">Tujuan pembelajaran →</th>${Array.from({ length: nCol }, (_, i) => `<th><input class="lbl" list="tpDl" data-l="${i}" value="${esc(labels[i] || '')}" placeholder="TP ${i + 1}" title="Tujuan pembelajaran untuk nilai harian ${i + 1}. Pilih TP yang sama untuk beberapa kolom agar dirata-rata dulu."></th>`).join('')}<th class="c">${nCol < MAXH ? '<button class="btn sm" id="hAdd" title="Tambah kolom nilai harian" style="min-height:30px;padding:0 10px;white-space:nowrap">+ Kolom</button>' : ''}</th><th colspan="4"></th></tr>
+    <tr><th class="nm">Nama siswa</th>${Array.from({ length: nCol }, (_, i) => `<th class="c">H${i + 1}</th>`).join('')}<th class="c" title="Rata-rata harian (TP sama dirata-rata dulu)">Rata H</th><th class="c">ASTS</th><th class="c">ASAS</th><th class="c">Rapor</th><th>Deskripsi capaian</th></tr></thead>
     <tbody>${rows.map((r, ri) => `<tr data-sid="${esc(r.s.id)}"><td class="nm"><b>${ri + 1}.</b> ${esc(r.s.nama)}<br><span class="small mut">${esc(r.s.nis || '')}</span></td>
-     ${Array.from({ length: nCol }, (_, i) => cellIn(r.n.h[i], 'h' + i, ri)).join('')}${cellIn(r.n.asts, 'asts', ri, true)}${cellIn(r.n.asas, 'asas', ri, true)}
+     ${Array.from({ length: nCol }, (_, i) => cellIn(r.n.h[i], 'h' + i, ri)).join('')}<td class="c rh small">${fmt(rataHarian(r.n, labels)) || '–'}</td>${cellIn(r.n.asts, 'asts', ri, true)}${cellIn(r.n.asas, 'asas', ri, true)}
      <td class="rp ${r.n.rapor != null && r.n.rapor < kk ? 'lo' : ''}">${r.n.rapor ?? '–'}</td>
-     <td><textarea data-desk="1" placeholder="otomatis">${esc(r.n.desk || '')}</textarea>${r.n.deskManual === '1' ? '<br><button class="btn sm" data-auto="1" style="min-height:26px;padding:0 8px;font-size:.75rem">kembali otomatis</button>' : ''}</td></tr>`).join('')}</tbody></table></div>
-    <p class="small mut" style="margin:8px 0 0">Tekan Enter untuk pindah ke baris berikutnya. Kolom H bertambah otomatis sampai H10. Deskripsi dibuat otomatis dari nilai tertinggi & terendah per tujuan pembelajaran; jika diketik sendiri, tidak akan ditimpa.</p>`}</div>`;
+     <td><textarea data-desk="1" placeholder="otomatis">${esc(r.n.desk || '')}</textarea>${r.n.deskManual === '1' ? '<br><button class="btn sm" data-auto="1" style="min-height:26px;padding:0 8px;font-size:.75rem">kembali otomatis</button>' : ''}</td></tr>`).join('')}</tbody></table><datalist id="tpDl">${tpList.map(l => `<option value="${esc(l)}">`).join('')}</datalist></div>
+    <p class="small mut" style="margin:8px 0 0">Tekan Enter untuk pindah ke baris berikutnya. Kolom H bertambah otomatis; klik "+ Kolom" untuk menambah sendiri (sampai H${MAXH}). Beri TP yang sama pada beberapa kolom (mis. tugas & ulangan untuk TP yang sama), maka nilainya dirata-rata dulu per TP. Deskripsi dibuat otomatis dari nilai tertinggi & terendah per tujuan pembelajaran; jika diketik sendiri, tidak akan ditimpa.</p>`}</div>`;
   $('#bnSel').onchange = e => { LS.set('bnKey', e.target.value); render(); };
+  $('#hAdd') && ($('#hAdd').onclick = () => { LS.set('hcol_' + k, Math.min(MAXH, nCol + 1)); render(); setTimeout(() => { const x = $(`input.lbl[data-l="${nCol}"]`); x && x.focus(); }, 30); });
+  $('#bnAuto').onclick = () => isiOtomatis(t, nCol);
   $('#bnX').onclick = () => exportBN([t]); $('#bnXa').onclick = () => exportBN(myTugas());
   $('#bnU').onchange = e => { importBN([...e.target.files]); e.target.value = ''; };
   const gb = $('#gb'); if (!gb) return;
   gb.addEventListener('keydown', e => { const inp = e.target.closest('input.v'); if (!inp) return; if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const ri = +inp.dataset.r + (e.key === 'ArrowUp' ? -1 : 1); const nx = gb.querySelector(`input.v[data-f="${inp.dataset.f}"][data-r="${ri}"]`); if (nx) { nx.focus(); nx.select(); } } });
   gb.addEventListener('change', e => {
     const tgt = e.target, tr = tgt.closest('tr');
-    if (tgt.classList.contains('lbl')) { const L = labelsOf(t.mapel, t.kelas).slice(); L[+tgt.dataset.l] = tgt.value.trim(); upsertLocal('tpLabel', [{ id: lid(t.mapel, t.kelas), tp: S.d.tp, sem: S.d.sem, mapel: t.mapel, jenjang: String(jenjangOf(t.kelas)), labels: L }], { undoLabel: 'ubah tujuan pembelajaran' }); regenDesk(t); render(); return; }
+    if (tgt.classList.contains('lbl')) { const L = labelsOf(t.mapel, t.kelas).slice(); L[+tgt.dataset.l] = tgt.value.trim(); upsertLocal('tpLabel', [{ id: lid(t.mapel, t.kelas), tp: S.d.tp, sem: S.d.sem, mapel: t.mapel, jenjang: String(jenjangOf(t.kelas)), labels: L }], { undoLabel: 'ubah tujuan pembelajaran' }); myTugas().filter(x => x.mapel === t.mapel && jenjangOf(x.kelas) === jenjangOf(t.kelas)).forEach(regenDesk); render(); return; }
     if (!tr || !tr.dataset.sid) return;
     const n = JSON.parse(JSON.stringify(nilaiOf(t.mapel, t.kelas, tr.dataset.sid)));
     if (tgt.dataset.desk) { n.desk = tgt.value.trim(); n.deskManual = n.desk ? '1' : ''; if (!n.desk) n.desk = buatDesk(n, labelsOf(t.mapel, t.kelas), kk); upsertLocal('nilai', [n], { undoLabel: 'ubah deskripsi' }); render(); return; }
@@ -437,24 +452,64 @@ VIEWS.nilai = el => {
     if (raw && v == null) { toast('Isi angka 0–100.'); tgt.classList.add('bad'); return; }
     if (v != null && (v < 0 || v > 100)) { toast(`Nilai ${v} di luar 0–100. Periksa kembali.`); tgt.classList.add('bad'); }
     if (f[0] === 'h') n.h[+f.slice(1)] = v; else n[f] = v;
-    n.rapor = hitungRapor(n); if (n.deskManual !== '1') n.desk = buatDesk(n, labelsOf(t.mapel, t.kelas), kk);
+    n.rapor = hitungRapor(n, labelsOf(t.mapel, t.kelas)); if (n.deskManual !== '1') n.desk = buatDesk(n, labelsOf(t.mapel, t.kelas), kk);
     upsertLocal('nilai', [n], { undoLabel: 'ubah nilai ' + (live('siswa').find(s => s.id === n.siswaId) || {}).nama });
+    tr.querySelector('.rh').textContent = fmt(rataHarian(n, labelsOf(t.mapel, t.kelas))) || '–';
     const td = tr.querySelector('.rp'); td.textContent = n.rapor ?? '–'; td.classList.toggle('lo', n.rapor != null && n.rapor < kk);
     const ta = tr.querySelector('[data-desk]'); if (n.deskManual !== '1') ta.value = n.desk;
     tgt.classList.toggle('emp', v == null); if (v != null && v <= 100 && v >= 0) tgt.classList.remove('bad');
-    if (f === 'h' + (nCol - 1) && nCol < 10 && v != null) { const a = document.activeElement; render(); }
+    if (f === 'h' + (nCol - 1) && nCol < MAXH && v != null) { const a = document.activeElement; render(); }
   });
   gb.addEventListener('click', e => { const b = e.target.closest('[data-auto]'); if (!b) return; const n = JSON.parse(JSON.stringify(nilaiOf(t.mapel, t.kelas, b.closest('tr').dataset.sid))); n.deskManual = ''; n.desk = buatDesk(n, labelsOf(t.mapel, t.kelas), kk); upsertLocal('nilai', [n], { undoLabel: 'deskripsi otomatis' }); render(); });
 };
+/* ===== Isi otomatis: nilai kosong / di bawah KKTP ===== */
+function isiOtomatis(t, nCol) {
+  const kk = kktpOf(t.kelas), L = labelsOf(t.mapel, t.kelas);
+  const st = Object.assign({ pakai: 'kktp', lain: '', cols: ['asts', 'asas'], mode: 'kosong', cak: 'kelas' }, LS.get('autoCfg', {}));
+  st.cols = st.cols.filter(c => !/^h\d+$/.test(c) || +c.slice(1) < nCol);
+  const sama = myTugas().filter(x => x.mapel === t.mapel);
+  const hitung = () => {
+    const nilai = st.pakai === 'kktp' ? null : num(st.lain), targets = st.cak === 'semua' ? sama : [t], ch = []; let kosong = 0, naik = 0;
+    targets.forEach(x => { const KK = kktpOf(x.kelas), v = nilai ?? KK, LL = labelsOf(x.mapel, x.kelas); siswaOf(x.kelas, x.mapel).forEach(s => {
+      const n = JSON.parse(JSON.stringify(nilaiOf(x.mapel, x.kelas, s.id))); let ub = false;
+      st.cols.forEach(c => { const get = () => c[0] === 'h' ? n.h[+c.slice(1)] : n[c], set = val => { if (c[0] === 'h') { while (n.h.length <= +c.slice(1)) n.h.push(null); n.h[+c.slice(1)] = val; } else n[c] = val; };
+        const cur = get();
+        if (cur == null && st.mode !== 'bawah') { set(v); kosong++; ub = true; }
+        else if (cur != null && st.mode !== 'kosong' && cur < KK && v > cur) { set(v); naik++; ub = true; } });
+      if (ub) { n.rapor = hitungRapor(n, LL); if (n.deskManual !== '1') n.desk = buatDesk(n, LL, KK); ch.push(n); } }); });
+    return { ch, kosong, naik, nilai, targets };
+  };
+  const draw = () => {
+    const h = hitung(), vTxt = st.pakai === 'kktp' ? (st.cak === 'semua' ? 'KKTP masing-masing jenjang' : 'KKTP ' + kk) : (num(st.lain) ?? '…');
+    dialog(`<h2>Isi nilai otomatis</h2><p class="small mut" style="margin-top:-4px">${esc(st.cak === 'semua' ? 'Semua kelas ' + t.mapel + ' yang Anda ajar' : t.kelas + ' · ' + t.mapel)}. Nilai yang sudah ada tidak pernah diturunkan. Bisa dibatalkan dengan Urungkan.</p>
+     <h3 style="margin:12px 0 6px">Nilai pengisi</h3><div class="chips" id="aV"><button type="button" class="chip ${st.pakai === 'kktp' ? 'on' : ''}" data-v="kktp">KKTP (${kk})</button><button type="button" class="chip ${st.pakai === 'lain' ? 'on' : ''}" data-v="lain">Nilai lain</button>${st.pakai === 'lain' ? `<input id="aL" inputmode="decimal" value="${esc(st.lain)}" placeholder="mis. 85" style="width:90px;min-height:36px">` : ''}</div>
+     <h3 style="margin:14px 0 6px">Yang diisi</h3><div class="chips" id="aM">${[['kosong', 'Nilai kosong saja'], ['bawah', 'Naikkan yang di bawah KKTP saja'], ['keduanya', 'Kosong + di bawah KKTP']].map(([k2, tx]) => `<button type="button" class="chip ${st.mode === k2 ? 'on' : ''}" data-v="${k2}">${tx}</button>`).join('')}</div>
+     <h3 style="margin:14px 0 6px">Kolom</h3><div class="chips" id="aC"><button type="button" class="chip" data-all="1">Semua harian</button>${Array.from({ length: nCol }, (_, i) => `<button type="button" class="chip ${st.cols.includes('h' + i) ? 'on' : ''}" data-v="h${i}" title="${esc(L[i] || '')}">H${i + 1}${L[i] ? ' · ' + esc(String(L[i]).slice(0, 14)) : ''}</button>`).join('')}<button type="button" class="chip ${st.cols.includes('asts') ? 'on' : ''}" data-v="asts">ASTS</button><button type="button" class="chip ${st.cols.includes('asas') ? 'on' : ''}" data-v="asas">ASAS</button></div>
+     <h3 style="margin:14px 0 6px">Cakupan</h3><div class="chips" id="aK"><button type="button" class="chip ${st.cak === 'kelas' ? 'on' : ''}" data-v="kelas">Kelas ${esc(t.kelas)} saja</button>${sama.length > 1 ? `<button type="button" class="chip ${st.cak === 'semua' ? 'on' : ''}" data-v="semua">Semua kelas ${esc(t.mapel)} saya (${sama.map(x => esc(x.kelas)).join(', ')})</button>` : ''}</div>
+     <div class="note small" style="margin-top:14px" id="aP">${!st.cols.length ? 'Pilih minimal satu kolom.' : st.pakai === 'lain' && num(st.lain) == null ? 'Isi angka nilai pengisi.' : `Diisi dengan <b>${esc(String(vTxt))}</b>: ${h.kosong} sel kosong terisi${st.mode !== 'kosong' ? `, ${h.naik} nilai di bawah KKTP dinaikkan` : ''}, pada ${h.ch.length} siswa.`}</div>
+     <div class="btns" style="justify-content:flex-end;margin-top:14px"><button class="btn" id="aNo">Batal</button><button class="btn pri" id="aOk" ${h.ch.length ? '' : 'disabled'}>Terapkan</button></div>`, close => {
+      $('#aV').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { st.pakai = b.dataset.v; draw(); if (st.pakai === 'lain') setTimeout(() => $('#aL')?.focus(), 20); } };
+      $('#aL')?.addEventListener('input', e => { st.lain = e.target.value; const h2 = hitung(); $('#aP').innerHTML = num(st.lain) == null ? 'Isi angka nilai pengisi.' : `Diisi dengan <b>${esc(st.lain)}</b>: ${h2.kosong} sel kosong terisi${st.mode !== 'kosong' ? `, ${h2.naik} nilai di bawah KKTP dinaikkan` : ''}, pada ${h2.ch.length} siswa.`; $('#aOk').disabled = !h2.ch.length || (num(st.lain) ?? 0) > 100; });
+      $('#aM').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { st.mode = b.dataset.v; draw(); } };
+      $('#aK').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { st.cak = b.dataset.v; draw(); } };
+      $('#aC').onclick = e => { const b = e.target.closest('[data-v],[data-all]'); if (!b) return; if (b.dataset.all) { const hs = Array.from({ length: nCol }, (_, i) => 'h' + i), all = hs.every(c => st.cols.includes(c)); st.cols = all ? st.cols.filter(c => !hs.includes(c)) : uniq(st.cols.concat(hs)); } else { const c = b.dataset.v; st.cols = st.cols.includes(c) ? st.cols.filter(x => x !== c) : st.cols.concat(c); } draw(); };
+      $('#aNo').onclick = close;
+      $('#aOk').onclick = () => { const h2 = hitung(); if (st.pakai === 'lain' && ((num(st.lain) ?? -1) < 0 || num(st.lain) > 100)) { toast('Nilai pengisi harus 0–100.'); return; } if (!h2.ch.length) return; LS.set('autoCfg', st); upsertLocal('nilai', h2.ch, { undoLabel: 'isi nilai otomatis' }); close(); toast(`${h2.kosong + h2.naik} nilai diisi otomatis pada ${h2.ch.length} siswa`, true); render(); };
+    });
+  };
+  draw();
+}
 function cellIn(v, f, r, must) { return `<td class="c"><input class="v ${v == null && must ? 'emp' : ''} ${v != null && (v < 0 || v > 100) ? 'bad' : ''}" inputmode="decimal" data-f="${f}" data-r="${r}" value="${v ?? ''}" aria-label="${f}"></td>`; }
-function regenDesk(t) { const L = labelsOf(t.mapel, t.kelas), kk = kktpOf(t.kelas), ch = []; siswaOf(t.kelas, t.mapel).forEach(s => { const n = (S.d.nilai || []).find(x => x.id === nid(t.mapel, t.kelas, s.id)); if (n && n.deskManual !== '1') { const c = JSON.parse(JSON.stringify(n)); c.desk = buatDesk(c, L, kk); if (c.desk !== n.desk) ch.push(c); } }); if (ch.length) upsertLocal('nilai', ch); }
+function regenDesk(t) { const L = labelsOf(t.mapel, t.kelas), kk = kktpOf(t.kelas), ch = []; siswaOf(t.kelas, t.mapel).forEach(s => { const n = (S.d.nilai || []).find(x => x.id === nid(t.mapel, t.kelas, s.id)); if (n) { const c = JSON.parse(JSON.stringify(n)); c.rapor = hitungRapor(c, L); if (c.deskManual !== '1') c.desk = buatDesk(c, L, kk); if (c.desk !== n.desk || c.rapor !== n.rapor) ch.push(c); } }); if (ch.length) upsertLocal('nilai', ch); }
 function exportBN(tugas) {
   const wb = XLSX.utils.book_new(), used = new Set();
   tugas.forEach(t => {
     const sis = siswaOf(t.kelas, t.mapel), L = labelsOf(t.mapel, t.kelas);
-    const aoa = [['Mapel', t.mapel, 'Kelas', t.kelas, 'Tahun', S.d.tp, 'Semester', S.d.sem, 'Guru', t.guru || S.nama], ['Tujuan pembelajaran →', '', '', ...L], ['No', 'NIS', 'Nama', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'H7', 'H8', 'H9', 'H10', 'ASTS', 'ASAS', 'Rapor', 'Deskripsi']];
-    sis.forEach((s, i) => { const n = nilaiOf(t.mapel, t.kelas, s.id), r = aoa.length + 1; aoa.push([i + 1, s.nis, s.nama, ...n.h.map(v => v ?? ''), n.asts ?? '', n.asas ?? '', { f: `IFERROR(ROUND((2*AVERAGE(D${r}:M${r})+IF(N${r}="",AVERAGE(D${r}:M${r}),N${r})+IF(O${r}="",AVERAGE(D${r}:M${r}),O${r}))/4,0),"")` }, n.desk || '']); });
-    const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 4 }, { wch: 11 }, { wch: 30 }, ...Array(12).fill({ wch: 6 }), { wch: 7 }, { wch: 60 }];
+    const nH = Math.max(10, ...sis.map(s => { let m = 0; nilaiOf(t.mapel, t.kelas, s.id).h.forEach((v, i) => { if (v != null) m = i + 1; }); return m; }), L.reduce((m, l, i) => String(l || '').trim() ? i + 1 : m, 0));
+    const Hh = Array.from({ length: nH }, (_, i) => 'H' + (i + 1));
+    const aoa = [['Mapel', t.mapel, 'Kelas', t.kelas, 'Tahun', S.d.tp, 'Semester', S.d.sem, 'Guru', t.guru || S.nama], ['Tujuan pembelajaran →', '', '', ...Array.from({ length: nH }, (_, i) => L[i] || ''), '', '', 'TP sama dirata-rata dulu; rapor dihitung ulang aplikasi saat diunggah'], ['No', 'NIS', 'Nama', ...Hh, 'ASTS', 'ASAS', 'Rapor', 'Deskripsi']];
+    sis.forEach((s, i) => { const n = nilaiOf(t.mapel, t.kelas, s.id); aoa.push([i + 1, s.nis, s.nama, ...Array.from({ length: nH }, (_, j) => n.h[j] ?? ''), n.asts ?? '', n.asas ?? '', n.rapor ?? '', n.desk || '']); });
+    const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 4 }, { wch: 11 }, { wch: 30 }, ...Array(nH + 2).fill({ wch: 6 }), { wch: 7 }, { wch: 60 }];
     let nm = (t.kelas + ' ' + t.mapel).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31); while (used.has(nm)) nm = nm.slice(0, 28) + used.size; used.add(nm);
     XLSX.utils.book_append_sheet(wb, ws, nm);
   });
@@ -473,16 +528,16 @@ async function importBN(files) {
       const hi = a.findIndex(r => (r || []).some(c => normH(c) === 'nama')); if (hi < 0) { skip.push(sn + ' (kolom Nama tidak ada)'); continue; }
       const head = a[hi].map(normH), col = k => head.indexOf(k), iN = col('nis'), iNm = col('nama');
       const lr = a.slice(0, hi).find(r => normH(r && r[0]).startsWith('tujuan pembelajaran'));
-      if (lr) { const L = labelsOf(t.mapel, t.kelas).slice(); for (let i = 0; i < 10; i++) { const c = col('h' + (i + 1)); const v = c >= 0 ? lr[c] : null; if (v != null && String(v).trim()) L[i] = String(v).trim(); } labs.push({ id: lid(t.mapel, t.kelas), tp: S.d.tp, sem: S.d.sem, mapel: t.mapel, jenjang: String(jenjangOf(t.kelas)), labels: L }); }
+      if (lr) { const L = labelsOf(t.mapel, t.kelas).slice(); for (let i = 0; i < MAXH; i++) { const c = col('h' + (i + 1)); const v = c >= 0 ? lr[c] : null; if (v != null && String(v).trim()) L[i] = String(v).trim(); } labs.push({ id: lid(t.mapel, t.kelas), tp: S.d.tp, sem: S.d.sem, mapel: t.mapel, jenjang: String(jenjangOf(t.kelas)), labels: L }); }
       const sis = siswaOf(t.kelas, t.mapel); let n0 = 0;
       a.slice(hi + 1).forEach(r => {
         if (!r) return; const nis = iN >= 0 && r[iN] != null ? String(r[iN]).trim() : '', nm = iNm >= 0 ? normH(r[iNm]) : '';
         const s = (nis && sis.find(x => x.nis === nis)) || (nm && sis.find(x => normH(x.nama) === nm)); if (!s) return;
         const n = JSON.parse(JSON.stringify(nilaiOf(t.mapel, t.kelas, s.id))); let any = false;
-        for (let i = 0; i < 10; i++) { const c = col('h' + (i + 1)); if (c >= 0 && num(r[c]) != null) { n.h[i] = num(r[c]); any = true; } }
+        for (let i = 0; i < MAXH; i++) { const c = col('h' + (i + 1)); if (c >= 0 && num(r[c]) != null) { while (n.h.length <= i) n.h.push(null); n.h[i] = num(r[c]); any = true; } }
         ['asts', 'asas'].forEach(k => { const c = col(k); if (c >= 0 && num(r[c]) != null) { n[k] = num(r[c]); any = true; } });
         const dc = col('deskripsi'); if (dc >= 0 && r[dc] && String(r[dc]).trim() && String(r[dc]).trim() !== (n.desk || '')) { n.desk = String(r[dc]).trim(); n.deskManual = '1'; any = true; }
-        if (!any) return; n.rapor = hitungRapor(n); ch.push(n); n0++;
+        if (!any) return; ch.push(n); n0++;
       });
       info.push(`${t.kelas} ${t.mapel}: ${n0} siswa`);
     }
@@ -490,7 +545,7 @@ async function importBN(files) {
   if (!ch.length && !labs.length) { toast('Tidak ada nilai yang bisa dibaca.' + (skip.length ? ' Dilewati: ' + skip.join('; ') : '')); return; }
   if (!await ask('Masukkan nilai dari Excel?', `${info.join(' · ')}${skip.length ? ' · Dilewati: ' + skip.join('; ') : ''}. Nilai di aplikasi untuk sel yang terisi akan diganti.`, 'Masukkan')) return;
   if (labs.length) upsertLocal('tpLabel', labs);
-  ch.forEach(n => { if (n.deskManual !== '1') { const t = { mapel: n.mapel, kelas: n.kelas }; n.desk = buatDesk(n, labelsOf(t.mapel, t.kelas), kktpOf(n.kelas)); } });
+  ch.forEach(n => { const L = labelsOf(n.mapel, n.kelas); n.rapor = hitungRapor(n, L); if (n.deskManual !== '1') n.desk = buatDesk(n, L, kktpOf(n.kelas)); });
   upsertLocal('nilai', ch, { undoLabel: 'unggah Excel nilai' }); toast(`${ch.length} nilai siswa dimasukkan`, true); render();
 }
 
@@ -513,7 +568,8 @@ VIEWS.analisis = el => {
   const sis = siswaOf(t.kelas, t.mapel), kk = kktpOf(t.kelas), L = labelsOf(t.mapel, t.kelas);
   const ns = sis.map(s => ({ s, n: nilaiOf(t.mapel, t.kelas, s.id) })), rp = ns.map(x => x.n.rapor).filter(v => v != null);
   const avg = mean(rp), under = ns.filter(x => x.n.rapor != null && x.n.rapor < kk).sort((a, b) => a.n.rapor - b.n.rapor);
-  const perH = Array.from({ length: 10 }, (_, i) => { const v = ns.map(x => x.n.h[i]).filter(x => x != null); return { i, l: L[i] || 'H' + (i + 1), v: mean(v), n: v.length }; }).filter(x => x.n);
+  const tpMap = new Map(); ns.forEach(x => kelompokTP(x.n.h, L).forEach(g => { const key = g.named ? tpKey(g.l) : g.l; if (!tpMap.has(key)) tpMap.set(key, { l: g.l, vs: [] }); tpMap.get(key).vs.push(g.v); }));
+  const perH = [...tpMap.values()].map(x => ({ l: x.l, v: mean(x.vs), n: x.vs.length }));
   const lowH = perH.length ? perH.reduce((a, b) => b.v < a.v ? b : a) : null;
   const bins = [[0, 60], [60, 70], [70, kk], [kk, 85], [85, 90], [90, 101]], bc = bins.map(([a, b]) => rp.filter(v => v >= a && v < b).length), mx = Math.max(1, ...bc);
   const same = myTugas().filter(x => x.mapel === t.mapel).map(x => { const r = siswaOf(x.kelas, x.mapel).map(s => nilaiOf(x.mapel, x.kelas, s.id).rapor).filter(v => v != null); return { k: x.kelas, v: mean(r) }; }).filter(x => x.v != null).sort((a, b) => b.v - a.v);
@@ -523,7 +579,7 @@ VIEWS.analisis = el => {
    <div class="grid2"><div><h3>Sebaran nilai rapor</h3><div class="hist">${bins.map(([a, b], i) => `<div><span>${bc[i]}</span><i class="${b <= kk ? 'lo' : ''}" style="height:${bc[i] / mx * 120}px"></i><span class="small mut">${a}–${b > 100 ? 100 : b - 1}</span></div>`).join('')}</div></div>
    <div><h3>Rata-rata per tujuan pembelajaran</h3><div class="bars" style="margin-top:10px">${perH.map(x => `<div class="bar"><span title="${esc(x.l)}">${esc(x.l.length > 22 ? x.l.slice(0, 21) + '…' : x.l)}</span><span class="t"><i class="${x.v < kk ? 'lo' : ''}" style="width:${Math.max(0, Math.min(100, x.v))}%"></i></span><span>${fmt(x.v)}</span></div>`).join('')}</div></div></div>
    ${same.length > 1 ? `<h3 style="margin:18px 0 8px">Perbandingan kelas ${esc(t.mapel)} yang ${isAdmin() ? 'ada' : 'Anda ajar'}</h3><div class="bars">${same.map(x => `<div class="bar"><span>${esc(x.k)}</span><span class="t"><i class="${x.v < kk ? 'lo' : ''}" style="width:${x.v}%"></i></span><span>${fmt(x.v)}</span></div>`).join('')}</div>` : ''}
-   ${under.length ? `<h3 style="margin:18px 0 8px">Siswa perlu remedial / pendampingan</h3><div class="scroll"><table><thead><tr><th>Nama</th><th class="n">Rapor</th><th>Nilai harian di bawah KKTP</th></tr></thead><tbody>${under.map(x => `<tr><td>${esc(x.s.nama)}</td><td class="n lo">${x.n.rapor}</td><td class="small">${x.n.h.map((v, i) => v != null && v < kk ? esc(L[i] || 'H' + (i + 1)) + ' (' + v + ')' : '').filter(Boolean).join(', ') || '–'}</td></tr>`).join('')}</tbody></table></div>` : ''}`}</div>`;
+   ${under.length ? `<h3 style="margin:18px 0 8px">Siswa perlu remedial / pendampingan</h3><div class="scroll"><table><thead><tr><th>Nama</th><th class="n">Rapor</th><th>TP di bawah KKTP</th></tr></thead><tbody>${under.map(x => `<tr><td>${esc(x.s.nama)}</td><td class="n lo">${x.n.rapor}</td><td class="small">${kelompokTP(x.n.h, L).filter(g => g.v < kk).map(g => esc(g.l) + ' (' + fmt(g.v) + ')').join(', ') || '–'}</td></tr>`).join('')}</tbody></table></div>` : ''}`}</div>`;
   $('#anSel').onchange = e => { LS.set('anKey', e.target.value); render(); };
 };
 
