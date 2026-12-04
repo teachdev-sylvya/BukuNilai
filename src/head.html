@@ -120,6 +120,7 @@ details summary{cursor:pointer;font-weight:600}
 @media print{@page{size:215mm 330mm;margin:0}aside,.top .btns,.noprint{display:none!important}.app{display:block}body{background:#fff}.sheet{box-shadow:none}.sheet::before{display:none}
  body.pr #app,body.pr #login,body.pr .toast,body.pr .dlg{display:none!important}body.pr #printArea{display:block}body.pr .rp-page{box-shadow:none;margin:0;page-break-after:always;break-after:page}}
 @media(prefers-reduced-motion:no-preference){main>section{animation:fi .25s ease-out}@keyframes fi{from{opacity:0;transform:translateY(5px)}}}
+.pw{position:relative;display:block}.pw input{width:100%;padding-right:96px}.pw .eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);min-height:32px;padding:0 12px;border-radius:999px;border:1.5px solid #d9ccff;background:#f6f1ff;color:#5a4aa8;font:inherit;font-size:.82rem;font-weight:700;cursor:pointer}
 </style>
 </head>
 <body>
@@ -129,7 +130,7 @@ details summary{cursor:pointer;font-weight:600}
   <form id="fLogin" class="row" style="flex-direction:column;align-items:stretch">
    <label class="f" id="lUrl" hidden>Alamat server (URL Apps Script)<input id="iUrl" placeholder="https://script.google.com/macros/s/…/exec"></label>
    <label class="f">Nama<select id="iUser"><option value="">Memuat daftar guru…</option></select></label>
-   <label class="f">PIN<input id="iPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN dari wakasek"></label>
+   <label class="f">PIN<span class="pw"><input id="iPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN dari wakasek"><button type="button" class="eye" aria-label="Tampilkan PIN">Lihat</button></span></label>
    <label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="iRem" checked style="min-height:0;width:18px;height:18px"> Ingat saya di perangkat ini</label>
    <button class="btn pri" style="justify-content:center">Masuk</button>
    <p id="loginMsg" class="small" style="color:var(--bad);margin:0;min-height:1.2em"></p>

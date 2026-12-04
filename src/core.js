@@ -98,6 +98,8 @@ async function saveFile(name, blob) {
   catch (e) { if (e && e.code === 'declined') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 
+/* tombol Lihat/Sembunyikan PIN */
+document.addEventListener('click', e => { const b = e.target.closest('.pw .eye'); if (!b) return; const i = b.parentNode.querySelector('input'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.textContent = show ? 'Sembunyikan' : 'Lihat'; b.setAttribute('aria-label', show ? 'Sembunyikan PIN' : 'Tampilkan PIN'); i.focus(); });
 /* ===== Masuk ===== */
 async function loadGuruList() {
   const sel = $('#iUser'); if (!S.url) { $('#lUrl').hidden = false; sel.innerHTML = '<option value="">Isi alamat server dulu</option>'; return; }

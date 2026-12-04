@@ -374,7 +374,7 @@ function kasusForm(k) {
 /* ===== Akun ===== */
 VIEWS.akun = el => {
   el.innerHTML = `<div class="sheet"><span class="pill">Akun & PIN</span><p><b>${esc(S.nama)}</b> · ${isAdmin() ? 'Wakasek / admin' : 'Guru'}</p>
-   <form id="pinF" class="row"><label class="f">PIN baru (4–8 angka)<input id="p1" type="password" inputmode="numeric"></label><label class="f">Ulangi PIN baru<input id="p2" type="password" inputmode="numeric"></label><button class="btn pri">Ganti PIN</button></form>
+   <form id="pinF" class="row"><label class="f">PIN baru (4–8 angka)<span class="pw"><input id="p1" type="password" inputmode="numeric"><button type="button" class="eye" aria-label="Tampilkan PIN">Lihat</button></span></label><label class="f">Ulangi PIN baru<span class="pw"><input id="p2" type="password" inputmode="numeric"><button type="button" class="eye" aria-label="Tampilkan PIN">Lihat</button></span></label><button class="btn pri">Ganti PIN</button></form>
    <h3 style="margin:22px 0 6px">Kelas & mapel yang diajar</h3><div class="chips">${myTugas().filter(t => t.guruId === S.id).map(t => `<span class="tag">${esc(t.kelas + ' · ' + t.mapel)}</span>`).join('') || '<span class="mut">–</span>'}</div></div>`;
   $('#pinF').onsubmit = async e => { e.preventDefault(); const a = $('#p1').value.trim(), b = $('#p2').value.trim(); if (!/^\d{4,8}$/.test(a)) { toast('PIN harus 4–8 angka'); return; } if (a !== b) { toast('PIN tidak sama'); return; } try { const r = await api('gantiPin', { baru: a }); if (!r.ok) throw new Error(r.error); S.pin = a; const au = LS.get('auth', {}); if (au.pin) LS.set('auth', { user: S.user, pin: a }); toast('PIN berhasil diganti'); render(); } catch (er) { toast('Gagal: ' + er.message); } };
 };
