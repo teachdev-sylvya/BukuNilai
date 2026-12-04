@@ -284,7 +284,7 @@ $('#undoBtn').onclick = doUndo; $('#toastBtn').onclick = doUndo;
 $('#dlg').addEventListener('click', e => { if (e.target.id === 'dlg') $('#dlg').classList.remove('show'); });
 /* ===== Menu ===== */
 const MENU_GURU = [['beranda', 'Beranda'], ['jadwal', 'Jadwal'], ['agenda', 'Agenda Mengajar'], ['nilai', 'Buku Nilai'], ['hadir', 'Kehadiran'], ['analisis', 'Analisis Kelas'], ['kasus', 'Catatan Kasus'], ['akun', 'Akun & PIN']];
-const MENU_ADMIN = [['progres', 'Progres Pengisian'], ['leger', 'Leger Kelas'], ['data', 'Data Sekolah'], ['atur', 'Pengaturan']];
+const MENU_ADMIN = [['progres', 'Progres Pengisian'], ['leger', 'Leger Kelas'], ['rekapOsis', 'Rekap OSIS'], ['data', 'Data Sekolah'], ['atur', 'Pengaturan']];
 const VIEWS = {};
 let cur = 'beranda';
 function startApp() {
@@ -1019,5 +1019,74 @@ function dJadwal(el) {
   }
   $('#login').hidden = false; loadGuruList();
 })();
+
+/* ===== Wakasek: rekap catatan OSIS semua kelas (hanya dibaca, tidak masuk rapor) ===== */
+VIEWS.rekapOsis = async el => {
+  const per = LS.get('roP', 'semester'), urut = LS.get('roU', 'kelas');
+  const head = `<span class="pill">Rekap catatan OSIS · semua kelas</span>
+   <div class="row" style="margin:12px 0 6px"><label class="f">Periode<select id="roP">${[['pekan', '7 hari terakhir'], ['bulan', 'Bulan ini'], ['semester', 'Semester ini'], ['semua', 'Semua']].map(([v, t]) => `<option value="${v}" ${per === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+   <label class="f">Urutkan<select id="roU">${[['kelas', 'Nama kelas'], ['banyak', 'Catatan terbanyak']].map(([v, t]) => `<option value="${v}" ${urut === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+   <button class="btn sm" id="roR">↻ Perbarui</button><button class="btn sm" id="roX">Unduh Excel</button><button class="btn sm" id="roC">Cetak (F4)</button></div>
+   <p class="small mut" style="margin-top:0">Data pelanggaran atribut & keterlambatan dari aplikasi OSIS LIMATA. Hanya untuk pembinaan, tidak masuk rapor.</p>`;
+  const bind = () => {
+    $('#roP').onchange = e => { LS.set('roP', e.target.value); render(); };
+    $('#roU').onchange = e => { LS.set('roU', e.target.value); render(); };
+    $('#roR').onclick = async () => { $('#roR').disabled = true; $('#roR').textContent = 'Memuat…'; await muatOsis(true); render(); };
+  };
+  if (!OSIS && !OSIS_ERR) { el.innerHTML = `<div class="sheet">${head}<p class="mut">Memuat catatan OSIS…</p></div>`; bind(); await muatOsis(false); if (cur === 'rekapOsis') render(); return; }
+  if (OSIS_ERR) { el.innerHTML = `<div class="sheet">${head}<div class="card c-peach" style="color:var(--ink)">⚠ ${esc(OSIS_ERR)}<br><span class="small">Atur di Pengaturan → Sambungan OSIS LIMATA.</span></div></div>`; bind(); ['#roX', '#roC'].forEach(s => $(s).disabled = true); return; }
+  const dari = periodeOsis(per), inP = r => !dari || String(r.tanggal || '') >= dari;
+  const pl = OSIS.pelanggaran.filter(inP), tl = OSIS.terlambat.filter(inP);
+  const jenis = Object.entries(pl.reduce((o, r) => (o[r.jenis || 'Lainnya'] = (o[r.jenis || 'Lainnya'] || 0) + 1, o), {})).sort((a, b) => b[1] - a[1]);
+  const kelasSemua = uniq(live('siswa').map(s => s.kelas).concat(pl.map(r => r.kelas), tl.map(r => r.kelas))).filter(Boolean);
+  const waliOf = k => { const w = live('kelas').find(x => x.id === k); return w ? (w.wali || '') : ''; };
+  // per siswa (nama dicocokkan dengan data siswa per kelas)
+  const byNm = {}; live('siswa').forEach(s => byNm[s.kelas + '|' + normNm(s.nama)] = s);
+  const SIS = {};
+  const kunci = r => { const s = byNm[r.kelas + '|' + normNm(r.nama)]; return { k: r.kelas + '|' + (s ? s.nama : String(r.nama || '').trim()), nama: s ? s.nama : String(r.nama || '').trim() }; };
+  pl.forEach(r => { const q = kunci(r); (SIS[q.k] = SIS[q.k] || { nama: q.nama, kelas: r.kelas, p: 0, t: 0, j: {} }).p++; SIS[q.k].j[r.jenis || 'Lainnya'] = (SIS[q.k].j[r.jenis || 'Lainnya'] || 0) + 1; });
+  tl.forEach(r => { const q = kunci(r); (SIS[q.k] = SIS[q.k] || { nama: q.nama, kelas: r.kelas, p: 0, t: 0, j: {} }).t++; });
+  const siswaArr = Object.values(SIS), perlu = siswaArr.filter(s => s.p + s.t >= 3).sort((a, b) => (b.p + b.t) - (a.p + a.t) || sortKelas(a.kelas, b.kelas));
+  const K = kelasSemua.map(k => {
+    const p = pl.filter(r => r.kelas === k), t = tl.filter(r => r.kelas === k);
+    return { k, wali: waliOf(k), p: p.length, t: t.length, j: jenis.map(([j]) => p.filter(r => (r.jenis || 'Lainnya') === j).length), siswa: siswaArr.filter(s => s.kelas === k).length, perlu: perlu.filter(s => s.kelas === k).length };
+  }).sort((a, b) => urut === 'banyak' ? (b.p + b.t) - (a.p + a.t) || sortKelas(a.k, b.k) : sortKelas(a.k, b.k));
+  const maxJ = Math.max(1, ...jenis.map(x => x[1]));
+  const perJenjang = ['7', '8', '9'].map(j => ({ j, p: pl.filter(r => jenjangOf(r.kelas) == j).length, t: tl.filter(r => jenjangOf(r.kelas) == j).length }));
+  const totalBaris = `<tr style="font-weight:700"><td>Jumlah</td><td></td>${jenis.map(([, n]) => `<td class="c">${n}</td>`).join('')}<td class="c">${pl.length}</td><td class="c">${tl.length}</td><td class="c">${siswaArr.length}</td><td class="c">${perlu.length}</td></tr>`;
+  el.innerHTML = `<div class="sheet">${head}
+   <div class="cards" style="margin-bottom:12px"><div class="card c-pink" style="color:var(--ink)"><b style="font-size:1.6rem">${pl.length}</b><br><span class="small">pelanggaran atribut</span></div><div class="card c-peach" style="color:var(--ink)"><b style="font-size:1.6rem">${tl.length}</b><br><span class="small">keterlambatan</span></div><div class="card c-lilac" style="color:var(--ink)"><b style="font-size:1.6rem">${siswaArr.length}</b><br><span class="small">siswa tercatat</span></div><div class="card c-blue" style="color:var(--ink)"><b style="font-size:1.6rem">${perlu.length}</b><br><span class="small">siswa perlu perhatian (≥3 catatan)</span></div></div>
+   <div class="grid2"><div><h3>Per jenis pelanggaran</h3><div class="bars" style="margin-top:8px">${jenis.length ? jenis.map(([j, n]) => `<div class="bar"><span title="${esc(j)}">${esc(j.length > 22 ? j.slice(0, 21) + '…' : j)}</span><span class="t"><i style="width:${n / maxJ * 100}%"></i></span><span>${n}</span></div>`).join('') : '<p class="mut small">Belum ada.</p>'}</div></div>
+   <div><h3>Per jenjang</h3><table><thead><tr><th>Jenjang</th><th class="c">Pelanggaran</th><th class="c">Terlambat</th></tr></thead><tbody>${perJenjang.map(x => `<tr><td>Kelas ${x.j}</td><td class="c">${x.p}</td><td class="c">${x.t}</td></tr>`).join('')}</tbody></table></div></div>
+   <h3 style="margin-top:16px">Rekap per kelas</h3>
+   <div class="scroll" style="max-height:60vh"><table><thead><tr><th>Kelas</th><th>Wali kelas</th>${jenis.map(([j]) => `<th class="c small">${esc(j)}</th>`).join('')}<th class="c">Total pelanggaran</th><th class="c">Terlambat</th><th class="c">Siswa tercatat</th><th class="c">Perlu perhatian</th></tr></thead>
+   <tbody>${K.map(x => `<tr><td><b>${esc(x.k)}</b></td><td class="small">${esc(x.wali)}</td>${x.j.map(n => `<td class="c">${n || ''}</td>`).join('')}<td class="c">${x.p || ''}</td><td class="c">${x.t || ''}</td><td class="c">${x.siswa || ''}</td><td class="c">${x.perlu ? `<span class="tag wait">${x.perlu}</span>` : ''}</td></tr>`).join('')}${totalBaris}</tbody></table></div>
+   <h3 style="margin-top:16px">Siswa perlu perhatian (3 catatan atau lebih)</h3>
+   ${perlu.length ? `<div class="scroll" style="max-height:50vh"><table><thead><tr><th>No</th><th>Nama</th><th>Kelas</th><th class="c">Pelanggaran</th><th>Jenis</th><th class="c">Terlambat</th><th class="c">Total</th></tr></thead><tbody>${perlu.map((s, i) => `<tr><td>${i + 1}</td><td><b>${esc(s.nama)}</b></td><td>${esc(s.kelas)}</td><td class="c">${s.p || ''}</td><td class="small">${Object.entries(s.j).map(([j, n]) => esc(j) + (n > 1 ? ' ×' + n : '')).join(', ')}</td><td class="c">${s.t || ''}</td><td class="c"><b>${s.p + s.t}</b></td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">Tidak ada siswa dengan 3 catatan atau lebih pada periode ini. 🌸</p>'}
+   <p class="small mut" style="margin-top:8px">Diperbarui ${new Date(OSIS.waktu).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. Rincian per siswa ada di Leger & Rapor → Catatan OSIS.</p></div>`;
+  bind();
+  const labelP = { pekan: '7 hari terakhir', bulan: 'bulan ini', semester: 'semester ini', semua: 'semua periode' }[per];
+  $('#roX').onclick = () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(K.map(x => Object.assign({ Kelas: x.k, 'Wali kelas': x.wali }, Object.fromEntries(jenis.map(([j], i) => [j, x.j[i]])), { 'Total pelanggaran': x.p, Terlambat: x.t, 'Siswa tercatat': x.siswa, 'Perlu perhatian': x.perlu }))), 'Per kelas');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(siswaArr.sort((a, b) => sortKelas(a.kelas, b.kelas) || a.nama.localeCompare(b.nama, 'id')).map(s => ({ Nama: s.nama, Kelas: s.kelas, Pelanggaran: s.p, Jenis: Object.entries(s.j).map(([j, n]) => j + (n > 1 ? ' x' + n : '')).join(', '), Terlambat: s.t, Total: s.p + s.t }))), 'Per siswa');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(pl.map(r => ({ Tanggal: r.tanggal, Nama: r.nama, Kelas: r.kelas, Jenis: r.jenis, Keterangan: r.ket })).concat(tl.map(r => ({ Tanggal: r.tanggal, Nama: r.nama, Kelas: r.kelas, Jenis: 'Terlambat' + (r.jam ? ' ' + r.jam : ''), Keterangan: r.alasan })))), 'Rincian');
+    saveFile(`Rekap OSIS ${labelP}.xlsx`, new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })]));
+  };
+  $('#roC').onclick = () => {
+    const th = 'border:1px solid #000;padding:2pt 3pt;vertical-align:middle;text-align:center;height:0.7cm;font-size:10pt', td = 'border:1px solid #000;padding:1pt 3pt;vertical-align:middle;line-height:1', tc = td + ';text-align:center';
+    const tgl = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    $('#printArea').innerHTML = `<div class="rp-page"><div style="text-align:center;font-weight:bold;line-height:1.3">REKAP CATATAN PELANGGARAN ATRIBUT DAN KETERLAMBATAN SISWA<br>${esc((cfg('sekolah') || 'SMP Negeri 5 Tangerang').toUpperCase())}<br>TAHUN PELAJARAN ${esc(S.d.tp)} · ${esc(labelP.toUpperCase())}</div>
+      <p style="margin:10pt 0 4pt">A. Rekap per kelas</p>
+      <table style="border-collapse:collapse;width:100%;font-size:11pt"><tr><th style="${th};width:0.8cm">No</th><th style="${th}">Kelas</th><th style="${th}">Wali Kelas</th>${jenis.map(([j]) => `<th style="${th};font-size:8.5pt">${esc(j)}</th>`).join('')}<th style="${th}">Jumlah</th><th style="${th}">Terlambat</th><th style="${th}">Perlu Perhatian</th></tr>
+      ${K.map((x, i) => `<tr><td style="${tc}">${i + 1}</td><td style="${tc}">${esc(x.k)}</td><td style="${td};font-size:10pt">${esc(x.wali)}</td>${x.j.map(n => `<td style="${tc}">${n || ''}</td>`).join('')}<td style="${tc}">${x.p || ''}</td><td style="${tc}">${x.t || ''}</td><td style="${tc}">${x.perlu || ''}</td></tr>`).join('')}
+      <tr><td colspan="3" style="${tc};font-weight:bold">Jumlah</td>${jenis.map(([, n]) => `<td style="${tc};font-weight:bold">${n}</td>`).join('')}<td style="${tc};font-weight:bold">${pl.length}</td><td style="${tc};font-weight:bold">${tl.length}</td><td style="${tc};font-weight:bold">${perlu.length}</td></tr></table>
+      <p style="margin:12pt 0 4pt">B. Siswa perlu perhatian (3 catatan atau lebih)</p>
+      ${perlu.length ? `<table style="border-collapse:collapse;width:100%;font-size:11pt"><tr><th style="${th};width:0.8cm">No</th><th style="${th}">Nama Siswa</th><th style="${th}">Kelas</th><th style="${th}">Pelanggaran</th><th style="${th}">Terlambat</th><th style="${th}">Total</th></tr>${perlu.map((s, i) => `<tr><td style="${tc}">${i + 1}</td><td style="${td}">${esc(s.nama)}</td><td style="${tc}">${esc(s.kelas)}</td><td style="${tc}">${s.p || ''}</td><td style="${tc}">${s.t || ''}</td><td style="${tc}">${s.p + s.t}</td></tr>`).join('')}</table>` : '<p>Tidak ada.</p>'}
+      <div style="display:flex;justify-content:space-between;margin-top:22pt;line-height:1.3;page-break-inside:avoid"><div>Mengetahui,<br>Kepala Sekolah<div style="height:60pt"></div>${esc(cfg('kepsek') || '............................................')}<br>NIP. ${esc(cfg('nipKepsek') || '-')}</div>
+      <div>${esc(cfg('kota') || 'Tangerang')}, ${tgl}<br>Wakasek Kurikulum<div style="height:60pt"></div>${esc(S.nama)}<br>NIP. ${esc((S.d.users.find(u => u.id === S.id) || {}).nip || '-')}</div></div></div>`;
+    document.body.classList.add('pr'); setTimeout(() => { window.print(); setTimeout(() => { document.body.classList.remove('pr'); $('#printArea').innerHTML = ''; }, 500); }, 100);
+  };
+};
 }</script>
 </body></html>

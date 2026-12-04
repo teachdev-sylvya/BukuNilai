@@ -1,6 +1,6 @@
 /* ===== Menu ===== */
 const MENU_GURU = [['beranda', 'Beranda'], ['jadwal', 'Jadwal'], ['agenda', 'Agenda Mengajar'], ['nilai', 'Buku Nilai'], ['hadir', 'Kehadiran'], ['analisis', 'Analisis Kelas'], ['kasus', 'Catatan Kasus'], ['akun', 'Akun & PIN']];
-const MENU_ADMIN = [['progres', 'Progres Pengisian'], ['leger', 'Leger Kelas'], ['data', 'Data Sekolah'], ['atur', 'Pengaturan']];
+const MENU_ADMIN = [['progres', 'Progres Pengisian'], ['leger', 'Leger Kelas'], ['rekapOsis', 'Rekap OSIS'], ['data', 'Data Sekolah'], ['atur', 'Pengaturan']];
 const VIEWS = {};
 let cur = 'beranda';
 function startApp() {
