@@ -115,7 +115,7 @@ function siapa_(user, pin) {
   const nama = String(user || '').trim();
   const u = baca_('users').filter(function (x) { return x.aktif !== '0' && norm_(x.nama) === norm_(nama) && x.pinHash === hash_(x.id, pin); })[0];
   if (u) return { id: u.id, nama: u.nama, peran: u.peran === 'admin' ? 'admin' : 'guru' };
-  if (pin === PropertiesService.getScriptProperties().getProperty('PIN_ADMIN')) return { id: 'admin', nama: nama || 'Wakasek Kurikulum', peran: 'admin', utama: true };
+  if (pin === (PropertiesService.getScriptProperties().getProperty('PIN_ADMIN') || '123456')) return { id: 'admin', nama: nama || 'Wakasek Kurikulum', peran: 'admin', utama: true };
   return null;
 }
 
@@ -277,7 +277,7 @@ function out_(o) {
 
 /** Uji cepat dari editor: menampilkan jumlah baris tiap tabel di Log eksekusi. */
 function uji() {
-  const pin = PropertiesService.getScriptProperties().getProperty('PIN_ADMIN');
+  const pin = PropertiesService.getScriptProperties().getProperty('PIN_ADMIN') || '123456';
   const r = JSON.parse(handle_({ action: 'getAll', pin: pin, user: 'Uji' }).getContent());
   Logger.log(JSON.stringify({ ok: r.ok, error: r.error, tabel: Object.keys(r.data || {}).map(function (k) { return k + ':' + (r.data[k] || []).length; }) }));
 }

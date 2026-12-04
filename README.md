@@ -27,20 +27,19 @@ Aplikasi buku nilai untuk guru SMP Negeri 5 Tangerang. Setiap guru masuk dengan 
 
 ## Cara memasang (sekali saja)
 
-1. **Buat Google Sheet baru** di Google Drive sekolah, misalnya bernama "Database Buku Nilai".
-2. Di Sheet itu buka **Ekstensi → Apps Script**. Hapus isi yang ada, lalu tempel seluruh isi file `Code.gs` dari repo ini. Simpan.
-3. Pilih fungsi **`setup`**, lalu klik **Jalankan**. Izinkan akses yang diminta. Tab-tab tabel akan dibuat otomatis di Sheet.
-4. Klik **Terapkan → Penerapan baru → Aplikasi web**:
+1. Google Sheet **"Database Buku Nilai SMPN 5 Tangerang"** sudah dibuat di Google Drive, lengkap dengan semua tabnya.
+2. Di Sheet itu buka **Ekstensi → Apps Script**. Hapus isi yang ada, lalu tempel seluruh isi file `Code.gs` dari repo ini. Simpan. (Fungsi `setup` tidak wajib dijalankan; PIN wakasek awal otomatis 123456.)
+3. Klik **Terapkan → Penerapan baru → Aplikasi web**:
    - Jalankan sebagai: **Saya**
    - Yang memiliki akses: **Siapa saja**
    
    Klik **Terapkan**, lalu salin URL yang berakhiran `/exec`.
-5. Di repo ini, buka file `index.html`, cari baris:
+4. Di repo ini, buka file `index.html`, cari baris:
    ```js
    const API_URL = "";
    ```
    Tempel URL tadi di antara tanda kutip, lalu simpan (commit).
-6. Aktifkan GitHub Pages: **Settings → Pages → Branch: main / (root)**. Aplikasinya akan ada di `https://teachdev-sylvya.github.io/bukunilai/`.
+5. Aktifkan GitHub Pages: **Settings → Pages → Branch: main / (root)**. Aplikasinya akan ada di `https://teachdev-sylvya.github.io/bukunilai/`.
 
 ## Mulai pakai
 
