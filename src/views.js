@@ -25,9 +25,18 @@ function render() {
 }
 window.addEventListener('hashchange', () => S.d && render());
 const tKey = t => t.mapel + '|' + t.kelas;
-const tLbl = t => `${t.kelas} · ${t.mapel}` + (isAdmin() && t.guru ? ` (${t.guru})` : '');
-function pickTugas(stateKey) { const list = myTugas(); let k = LS.get(stateKey, ''); if (!list.some(t => tKey(t) === k)) k = list[0] ? tKey(list[0]) : ''; return { list, k, t: list.find(t => tKey(t) === k) }; }
-function tugasSelect(id, list, k) { return `<label class="f">Kelas & mapel<select id="${id}">${list.map(t => `<option value="${esc(tKey(t))}" ${tKey(t) === k ? 'selected' : ''}>${esc(tLbl(t))}</option>`).join('')}</select></label>`; }
+const tLbl = t => `${t.kelas} · ${t.mapel}`;
+const urutTugas = (a, b) => String(a.kelas).localeCompare(String(b.kelas), 'id', { numeric: true }) || String(a.mapel).localeCompare(String(b.mapel), 'id');
+function pickTugas(stateKey) { const list = myTugas(); let k = LS.get(stateKey, ''); if (!list.some(t => tKey(t) === k)) k = list[0] ? tKey(list[0]) : ''; return { list, k, t: list.find(t => tKey(t) === k), stateKey }; }
+/** pilih guru dulu (bila daftar berisi lebih dari satu guru), baru kelas & mapel yang diajarnya */
+function tugasSelect(id, list, k, stateKey) {
+  const cur = list.find(t => tKey(t) === k) || list[0], gid = t => t.guruId || t.guru || '';
+  const guru = uniq(list.map(gid)).map(g => ({ g, nama: (list.find(t => gid(t) === g) || {}).guru || g })).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+  const mine = guru.length > 1 && cur ? list.filter(t => gid(t) === gid(cur)) : list;
+  const guruSel = guru.length > 1 ? `<label class="f">Guru<select data-gk="${esc(stateKey || '')}" data-sel="${esc(id)}">${guru.map(x => `<option value="${esc(x.g)}" ${cur && gid(cur) === x.g ? 'selected' : ''}>${esc(x.nama)}</option>`).join('')}</select></label>` : '';
+  return `${guruSel}<label class="f">Kelas & mapel<select id="${id}">${[...mine].sort(urutTugas).map(t => `<option value="${esc(tKey(t))}" ${tKey(t) === k ? 'selected' : ''}>${esc(tLbl(t))}</option>`).join('')}</select></label>`;
+}
+document.addEventListener('change', e => { const g = e.target.closest('select[data-gk]'); if (!g) return; const key = g.dataset.gk, gid = t => t.guruId || t.guru || ''; const first = myTugas().filter(t => gid(t) === g.value).sort(urutTugas)[0]; if (first && key) { LS.set(key, tKey(first)); render(); } });
 const noTugas = () => `<div class="sheet"><h2>Belum ada pembagian tugas</h2><p class="mut">${isAdmin() ? 'Isi dulu data guru, siswa, dan pembagian tugas di menu Data Sekolah.' : 'Wakasek belum memasukkan kelas dan mapel yang Bapak/Ibu ajar. Hubungi wakasek kurikulum.'}</p>${isAdmin() ? '<a class="btn pri" href="#data">Buka Data Sekolah</a>' : ''}</div>`;
 
 /* ===== Nilai: rumus & deskripsi ===== */
@@ -148,7 +157,7 @@ VIEWS.nilai = el => {
   const grupTP = kelompokTP(labels.map((l, i) => String(l || '').trim() ? 1 : null), labels).filter(x => x.cols.length > 1);
   const done = rows.filter(r => lengkap(r.n)).length, under = rows.filter(r => r.n.rapor != null && r.n.rapor < kk).length;
   el.innerHTML = `<div class="sheet"><span class="pill">Buku nilai</span>
-   <div class="row" style="margin-bottom:10px">${tugasSelect('bnSel', list, k)}<div class="btns" style="margin-left:auto"><button class="btn sm pri" id="bnAuto">Isi otomatis</button><button class="btn sm" id="bnX">Unduh Excel</button><button class="btn sm" id="bnXa">Unduh semua kelas saya</button><label class="btn sm" style="cursor:pointer">Unggah Excel<input type="file" id="bnU" accept=".xlsx,.xls" hidden multiple></label></div></div>
+   <div class="row" style="margin-bottom:10px">${tugasSelect('bnSel', list, k, 'bnKey')}<div class="btns" style="margin-left:auto"><button class="btn sm pri" id="bnAuto">Isi otomatis</button><button class="btn sm" id="bnX">Unduh Excel</button><button class="btn sm" id="bnXa">Unduh semua kelas saya</button><label class="btn sm" style="cursor:pointer">Unggah Excel<input type="file" id="bnU" accept=".xlsx,.xls" hidden multiple></label></div></div>
    <div class="chips small" style="margin-bottom:10px"><span class="tag">${sis.length} siswa</span><span class="tag ${done === sis.length && sis.length ? 'ok' : 'wait'}">lengkap ${done}/${sis.length}</span><span class="tag ${under ? 'no' : 'ok'}">di bawah KKTP ${kk}: ${under}</span><span class="tag">Rapor = (2 × rata-rata harian + ASTS + ASAS) ÷ 4</span></div>
    ${grupTP.length ? `<div class="note small" style="margin-bottom:10px">TP yang sama dirata-rata dulu sebelum masuk rata-rata harian: ${grupTP.map(g => `<b>${esc(g.l)}</b> (${g.cols.map(i => 'H' + (i + 1)).join(', ')})`).join('; ')}.</div>` : ''}
    ${!sis.length ? '<p class="mut">Belum ada siswa di kelas ini. Wakasek perlu mengimpor daftar siswa.</p>' : `<div class="scroll" style="max-height:72vh"><table class="gb" id="gb"><thead>
@@ -313,7 +322,7 @@ VIEWS.hadir = el => {
   const ag = live('agenda').filter(a => a.kelas === t.kelas && a.mapel === t.mapel).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
   const sis = siswaOf(t.kelas, t.mapel), P = ag.length;
   const rows = sis.map(s => { const c = { S: 0, I: 0, A: 0 }; ag.forEach(a => { const v = (a.absen || {})[s.id]; if (v) c[v]++; }); return { s, c, pct: P ? (P - c.S - c.I - c.A) / P * 100 : null }; });
-  el.innerHTML = `<div class="sheet"><span class="pill">Kehadiran siswa</span><div class="row" style="margin-bottom:12px">${tugasSelect('hdSel', list, k)}<button class="btn sm" id="hdX" style="margin-left:auto">Unduh Excel</button></div>
+  el.innerHTML = `<div class="sheet"><span class="pill">Kehadiran siswa</span><div class="row" style="margin-bottom:12px">${tugasSelect('hdSel', list, k, 'hdKey')}<button class="btn sm" id="hdX" style="margin-left:auto">Unduh Excel</button></div>
    <p class="small mut">Dihitung dari absensi di Agenda Mengajar · ${P} pertemuan${P ? ` (${tglPendek(ag[0].tanggal)} – ${tglPendek(ag[P - 1].tanggal)})` : ''}.</p>
    ${!P ? '<p class="mut">Belum ada agenda untuk kelas ini.</p>' : `<div class="scroll"><table><thead><tr><th>No</th><th>Nama</th><th class="n">Sakit</th><th class="n">Izin</th><th class="n">Alpa</th><th class="n">% hadir</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.s.nama)}</td><td class="n">${r.c.S || ''}</td><td class="n">${r.c.I || ''}</td><td class="n ${r.c.A >= 3 ? 'lo' : ''}">${r.c.A || ''}</td><td class="n ${r.pct < 80 ? 'lo' : ''}">${fmt(r.pct, 0)}%</td></tr>`).join('')}</tbody></table></div>`}</div>`;
   $('#hdSel').onchange = e => { LS.set('hdKey', e.target.value); render(); };
@@ -331,7 +340,7 @@ VIEWS.analisis = el => {
   const lowH = perH.length ? perH.reduce((a, b) => b.v < a.v ? b : a) : null;
   const bins = [[0, 60], [60, 70], [70, kk], [kk, 85], [85, 90], [90, 101]], bc = bins.map(([a, b]) => rp.filter(v => v >= a && v < b).length), mx = Math.max(1, ...bc);
   const same = myTugas().filter(x => x.mapel === t.mapel).map(x => { const r = siswaOf(x.kelas, x.mapel).map(s => nilaiOf(x.mapel, x.kelas, s.id).rapor).filter(v => v != null); return { k: x.kelas, v: mean(r) }; }).filter(x => x.v != null).sort((a, b) => b.v - a.v);
-  el.innerHTML = `<div class="sheet"><span class="pill">Analisis kelas</span><div class="row" style="margin-bottom:12px">${tugasSelect('anSel', list, k)}</div>
+  el.innerHTML = `<div class="sheet"><span class="pill">Analisis kelas</span><div class="row" style="margin-bottom:12px">${tugasSelect('anSel', list, k, 'anKey')}</div>
    ${!rp.length ? '<p class="mut">Belum ada nilai rapor yang terhitung untuk kelas ini.</p>' : `<h2 style="margin-bottom:12px">${under.length ? `${under.length} siswa di bawah KKTP ${kk}` : 'Semua siswa mencapai KKTP ' + kk}${lowH ? `; tujuan pembelajaran terlemah: ${esc(lowH.l)} (${fmt(lowH.v)})` : ''}</h2>
    <div class="cards" style="margin-bottom:18px"><div class="card c-lilac"><small>Rata-rata rapor</small><b>${fmt(avg)}</b></div><div class="card c-mint"><small>Tertinggi</small><b>${Math.max(...rp)}</b></div><div class="card c-peach"><small>Terendah</small><b>${Math.min(...rp)}</b></div><div class="card c-blue"><small>Tuntas</small><b>${Math.round((rp.length - under.length) / rp.length * 100)}%</b><small>${rp.length - under.length} dari ${rp.length}</small></div></div>
    <div class="grid2"><div><h3>Sebaran nilai rapor</h3><div class="hist">${bins.map(([a, b], i) => `<div><span>${bc[i]}</span><i class="${b <= kk ? 'lo' : ''}" style="height:${bc[i] / mx * 120}px"></i><span class="small mut">${a}–${b > 100 ? 100 : b - 1}</span></div>`).join('')}</div></div>
