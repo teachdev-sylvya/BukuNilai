@@ -25,6 +25,10 @@ Aplikasi buku nilai untuk guru SMP Negeri 5 Tangerang. Setiap guru masuk dengan 
 - Data sekolah: guru & PIN, siswa, pembagian tugas, jadwal, wali kelas. Semuanya bisa diimpor dari Excel; format Excel-nya bisa diunduh di aplikasi.
 - Pengaturan: tahun pelajaran, semester, KKTP kelas 7/8/9, kepala sekolah, alamat, tanggal rapor.
 
+## Status pemasangan
+
+Server Apps Script **Server Buku Nilai SMPN 5** sudah terpasang dan alamatnya sudah diisi di `index.html`, jadi guru tinggal memilih nama dan memasukkan PIN.
+
 ## Cara memasang (sekali saja)
 
 1. Google Sheet **"Database Buku Nilai SMPN 5 Tangerang"** sudah dibuat di Google Drive, lengkap dengan semua tabnya.
