@@ -104,21 +104,35 @@ VIEWS.jadwal = el => {
 
 /* ===== Agenda mengajar ===== */
 VIEWS.agenda = el => {
-  const list = live('agenda').filter(a => isAdmin() ? true : a.guruId === S.id).sort((a, b) => b.tanggal.localeCompare(a.tanggal) || String(b.jam).localeCompare(String(a.jam)));
-  const f = LS.get('agf', ''); const shown = list.filter(a => !f || a.kelas + '|' + a.mapel === f).slice(0, 200);
-  const opts = uniq(list.map(a => a.kelas + '|' + a.mapel)).sort();
+  const gid = t => t.guruId || t.guru || '';
+  // wakasek: pilih guru dulu; guru: hanya agendanya sendiri
+  let gSel = '', guruOpt = '';
+  if (isAdmin()) {
+    const gl = uniq(myTugas().map(gid).concat(live('agenda').map(a => a.guruId)).filter(Boolean)).map(g => ({ g, nama: ((myTugas().find(t => gid(t) === g)) || live('agenda').find(a => a.guruId === g) || {}).guru || g })).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+    gSel = LS.get('agG', ''); if (!gl.some(x => x.g === gSel)) gSel = gl[0] ? gl[0].g : '';
+    guruOpt = gl.length ? `<label class="f">Guru<select id="agG">${gl.map(x => `<option value="${esc(x.g)}" ${x.g === gSel ? 'selected' : ''}>${esc(x.nama)}</option>`).join('')}</select></label>` : '';
+  }
+  const pemilik = isAdmin() ? gSel : S.id;
+  const list = live('agenda').filter(a => a.guruId === pemilik).sort((a, b) => b.tanggal.localeCompare(a.tanggal) || String(b.jam).localeCompare(String(a.jam)));
+  const opts = uniq(myTugas().filter(t => !isAdmin() || gid(t) === pemilik).sort(urutTugas).map(t => t.kelas + '|' + t.mapel).concat(list.map(a => a.kelas + '|' + a.mapel)));
+  let f = LS.get('agf', ''); if (f && !opts.includes(f)) f = '';
+  const shown = list.filter(a => !f || a.kelas + '|' + a.mapel === f).slice(0, 200);
   el.innerHTML = `<div class="sheet"><span class="pill">Agenda mengajar</span>
-   <div class="row" style="margin-bottom:12px"><button class="btn pri" id="agNew">+ Isi agenda & absensi</button><label class="f">Saring<select id="agF"><option value="">Semua kelas & mapel</option>${opts.map(o => `<option value="${esc(o)}" ${o === f ? 'selected' : ''}>${esc(o.replace('|', ' · '))}</option>`).join('')}</select></label><button class="btn sm" id="agX">Unduh Excel</button></div>
+   <div class="row" style="margin-bottom:12px"><button class="btn pri" id="agNew">+ Isi agenda & absensi</button>${guruOpt}<label class="f">Kelas & mapel<select id="agF"><option value="">Semua kelas & mapel</option>${opts.map(o => `<option value="${esc(o)}" ${o === f ? 'selected' : ''}>${esc(o.replace('|', ' · '))}</option>`).join('')}</select></label><button class="btn sm" id="agX">Unduh Excel</button></div>
    ${shown.length ? `<div class="scroll"><table><thead><tr><th>Tanggal</th><th>Jam</th><th>Kelas</th><th>Mapel</th><th>Materi / tujuan pembelajaran</th><th>Tidak hadir</th>${isAdmin() ? '<th>Guru</th>' : ''}<th></th></tr></thead><tbody>${shown.map(a => { const ab = Object.entries(a.absen || {}); return `<tr><td>${esc(tglPendek(a.tanggal))}<br><span class="small mut">${esc(hariOf(a.tanggal))}</span></td><td>${esc(a.jam)}</td><td><b>${esc(a.kelas)}</b></td><td>${esc(a.mapel)}</td><td>${esc(a.materi)}${a.catatan ? `<br><span class="small mut">${esc(a.catatan)}</span>` : ''}</td><td class="small">${ab.length ? ab.map(([sid, v]) => esc((live('siswa').find(s => s.id === sid) || {}).nama || '?') + ' (' + v + ')').join(', ') : '<span class="tag ok">hadir semua</span>'}</td>${isAdmin() ? `<td class="small">${esc(a.guru)}</td>` : ''}<td><div class="btns">${a.guruId === S.id || isAdmin() ? `<button class="btn sm" data-ed="${esc(a.id)}">Ubah</button><button class="btn sm dan" data-del="${esc(a.id)}">Hapus</button>` : ''}</div></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="mut">Belum ada agenda. Klik "Isi agenda & absensi" setelah mengajar.</p>'}</div>`;
   $('#agNew').onclick = () => agendaForm();
   $('#agF').onchange = e => { LS.set('agf', e.target.value); render(); };
+  $('#agG') && ($('#agG').onchange = e => { LS.set('agG', e.target.value); LS.set('agf', ''); render(); });
   $('#agX').onclick = () => { const ws = XLSX.utils.json_to_sheet(shown.map(a => ({ Tanggal: a.tanggal, Hari: hariOf(a.tanggal), 'Jam ke': a.jam, Kelas: a.kelas, Mapel: a.mapel, Materi: a.materi, Kegiatan: a.kegiatan, Catatan: a.catatan, 'Tidak hadir': Object.entries(a.absen || {}).map(([sid, v]) => ((live('siswa').find(s => s.id === sid) || {}).nama || '?') + ' (' + v + ')').join(', '), Guru: a.guru }))); const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Agenda'); saveFile('Agenda Mengajar.xlsx', new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })])); };
   el.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => agendaForm(live('agenda').find(a => a.id === b.dataset.ed)));
   el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const a = live('agenda').find(x => x.id === b.dataset.del); upsertLocal('agenda', [Object.assign({}, a, { hapus: '1' })], { undoLabel: 'hapus agenda' }); toast('Agenda dihapus', true); render(); });
 };
 function agendaForm(a, slot) {
-  const tg = myTugas(); if (!tg.length && !a) { toast('Belum ada pembagian tugas.'); return; }
-  const st = a ? JSON.parse(JSON.stringify(a)) : { id: uid('a'), tanggal: todayISO(), guruId: S.id, guru: S.nama, kelas: slot?.kelas || '', mapel: slot?.mapel || '', jam: slot?.jam || '', materi: '', kegiatan: '', catatan: '', absen: {} };
+  let tg = myTugas(), gPilih = S.id, gNama = S.nama;
+  if (isAdmin()) { const g0 = a ? a.guruId : LS.get('agG', ''), f = tg.filter(t => (t.guruId || t.guru) === g0); if (f.length) { tg = f; gPilih = g0; gNama = f[0].guru || g0; } }
+  tg = [...tg].sort(urutTugas);
+  if (!tg.length && !a) { toast('Belum ada pembagian tugas.'); return; }
+  const st = a ? JSON.parse(JSON.stringify(a)) : { id: uid('a'), tanggal: todayISO(), guruId: gPilih, guru: gNama, kelas: slot?.kelas || '', mapel: slot?.mapel || '', jam: slot?.jam || '', materi: '', kegiatan: '', catatan: '', absen: {} };
   if (!st.kelas && tg[0]) { st.kelas = tg[0].kelas; st.mapel = tg[0].mapel; }
   const draw = () => {
     const slots = live('jadwal').filter(j => j.guruId === st.guruId && j.hari === hariOf(st.tanggal)).sort((x, y) => num(x.jam) - num(y.jam));
