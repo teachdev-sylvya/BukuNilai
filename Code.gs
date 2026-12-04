@@ -21,13 +21,16 @@ const TABLES = {
 };
 const USERS = ['id', 'nama', 'nip', 'peran', 'pinHash', 'aktif'];
 const TZ = 'Asia/Jakarta';
+// ID Google Sheet database. Dipakai bila skrip tidak terpasang langsung di Sheet.
+const SHEET_ID = '10OGEDhcwksZ5LXGPL5uZAsoje2TehtvtvEN4QJDLZ6I';
+function ss_() { return SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SHEET_ID); }
 const ADMIN_TABLES_REPLACE = ['siswa', 'tugas', 'jadwal', 'kelas'];
 
 function kolom_(t) { return t === 'users' ? USERS.concat(JEJAK) : TABLES[t].concat(JEJAK); }
 
 /** Jalankan sekali dari editor Apps Script. */
 function setup() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = ss_();
   Object.keys(TABLES).concat(['users']).forEach(function (name) { sheet_(name); });
   ss.getSheets().forEach(function (sh) { if (sh.getName() === 'Sheet1' && sh.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(sh); });
   const props = PropertiesService.getScriptProperties();
@@ -190,7 +193,7 @@ function resetPin_(id, oleh) {
 }
 
 function sheet_(t) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = ss_();
   const head = kolom_(t);
   let sh = ss.getSheetByName(t);
   if (!sh) sh = ss.insertSheet(t);
