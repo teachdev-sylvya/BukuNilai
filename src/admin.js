@@ -83,7 +83,7 @@ function expandKelas(v) { const out = []; String(v).toUpperCase().split(/[,;/&]|
 
 function dGuru(el) {
   const us = S.d.users.slice().sort((a, b) => a.nama.localeCompare(b.nama));
-  el.innerHTML = `<div class="row" style="margin-bottom:10px"><label class="btn pri sm" style="cursor:pointer">Impor guru dari Excel<input type="file" id="gU" accept=".xlsx,.xls,.csv" hidden></label>${tplBtn('guru', 'guru')}<form id="gAdd" class="row"><input id="gN" placeholder="Nama guru + gelar" style="width:240px"><input id="gNip" placeholder="NIP" style="width:180px"><button class="btn sm">Tambah</button></form></div>
+  el.innerHTML = `<div class="row" style="margin-bottom:10px"><label class="btn pri sm" style="cursor:pointer">Impor guru dari Excel<input type="file" id="gU" accept=".xlsx,.xls,.csv" hidden></label>${tplBtn('guru', 'guru')}<form id="gAdd" class="row"><input id="gN" placeholder="Nama guru + gelar" style="width:240px"><input id="gNip" placeholder="NIP" style="width:180px"><button class="btn sm">Tambah</button></form><button class="btn sm" id="gAllPin" style="margin-left:auto">Buat ulang PIN semua guru</button></div>
    <p class="small mut">Guru baru otomatis mendapat PIN 6 angka. PIN hanya ditampilkan sekali; simpan atau cetak daftar PIN saat muncul. Guru bisa mengganti PIN sendiri di menu Akun.</p>
    <div class="scroll"><table><thead><tr><th>Nama</th><th>NIP</th><th>Peran</th><th>Mengajar</th><th>Status</th><th></th></tr></thead><tbody>${us.map(u => `<tr><td><b>${esc(u.nama)}</b></td><td class="small">${esc(u.nip)}</td><td>${u.peran === 'admin' ? '<span class="tag">wakasek/admin</span>' : 'Guru'}</td><td class="small">${esc(live('tugas').filter(t => t.guruId === u.id).map(t => t.kelas + ' ' + t.mapel).join(', ')) || '–'}</td><td>${u.aktif === '0' ? '<span class="tag no">nonaktif</span>' : '<span class="tag ok">aktif</span>'}</td><td><div class="btns"><button class="btn sm" data-rp="${esc(u.id)}">Buat PIN baru</button><button class="btn sm" data-ak="${esc(u.id)}">${u.aktif === '0' ? 'Aktifkan' : 'Nonaktifkan'}</button><button class="btn sm" data-ad="${esc(u.id)}">${u.peran === 'admin' ? 'Jadikan guru' : 'Jadikan admin'}</button></div></td></tr>`).join('') || '<tr><td colspan="6" class="mut">Belum ada guru.</td></tr>'}</tbody></table></div>`;
   bindTpl(el);
@@ -91,6 +91,14 @@ function dGuru(el) {
   $('#gU').onchange = async e => { const rows = await readRows([...e.target.files]); e.target.value = ''; const list = rows.map(o => ({ nama: pickCol(o, /^nama/), nip: pickCol(o, /^nip/) })).filter(g => g.nama); if (!list.length) { toast('Kolom Nama tidak ditemukan'); return; } if (await ask(`Impor ${list.length} guru?`, 'Guru yang sudah ada hanya diperbarui NIP-nya; PIN lamanya tidak berubah.', 'Impor')) kirim(list); };
   $('#gAdd').onsubmit = e => { e.preventDefault(); const n = $('#gN').value.trim(); if (n) kirim([{ nama: n, nip: $('#gNip').value.trim() }]); };
   el.querySelectorAll('[data-rp]').forEach(b => b.onclick = async () => { const u = S.d.users.find(x => x.id === b.dataset.rp); if (!await ask('Buat PIN baru untuk ' + u.nama + '?', 'PIN lama tidak berlaku lagi.', 'Buat PIN')) return; try { const r = await api('resetPin', { id: u.id }); if (!r.ok) throw new Error(r.error); tampilPin([{ nama: u.nama, pin: r.pin }]); } catch (e) { toast('Gagal: ' + e.message); } });
+  $('#gAllPin').onclick = async () => {
+    const list = us.filter(u => u.aktif !== '0' && u.peran !== 'admin');
+    if (!list.length) { toast('Belum ada data guru.'); return; }
+    if (!await ask(`Buat PIN baru untuk ${list.length} guru?`, 'Semua PIN lama tidak berlaku lagi. Daftar PIN baru langsung ditampilkan untuk diunduh atau dibagikan.', 'Buat PIN baru')) return;
+    const out = [], gagal = [];
+    for (let i = 0; i < list.length; i++) { toast(`Membuat PIN ${i + 1} dari ${list.length}…`); try { const r = await api('resetPin', { id: list[i].id }); if (!r.ok) throw new Error(r.error); out.push({ nama: list[i].nama, pin: r.pin }); } catch (e) { gagal.push(list[i].nama); } }
+    if (out.length) tampilPin(out); if (gagal.length) toast('Gagal untuk: ' + gagal.join(', '));
+  };
   el.querySelectorAll('[data-ak]').forEach(b => b.onclick = () => { const u = S.d.users.find(x => x.id === b.dataset.ak); kirim([{ nama: u.nama, aktif: u.aktif === '0' ? '1' : '0' }]); });
   el.querySelectorAll('[data-ad]').forEach(b => b.onclick = () => { const u = S.d.users.find(x => x.id === b.dataset.ad); kirim([{ nama: u.nama, peran: u.peran === 'admin' ? 'guru' : 'admin' }]); });
 }
